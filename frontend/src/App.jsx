@@ -1,20 +1,60 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
+import { DemoOperationsProvider } from "./context/DemoOperationsContext";
 import { useBackendHealth } from "./hooks/useBackendHealth";
-import { AppShell } from "./layouts/AppShell";
-import { HomePage } from "./pages/HomePage";
+import { DashboardLayout } from "./layouts/DashboardLayout";
+import { DemandAnalyticsPage } from "./pages/DemandAnalyticsPage";
+import { InventoryPage } from "./pages/InventoryPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { OverviewPage } from "./pages/OverviewPage";
+import { ReliefRequestsPage } from "./pages/ReliefRequestsPage";
+import { ResourceAllocationPage } from "./pages/ResourceAllocationPage";
 
-export default function App() {
+const ROUTE_META = {
+  "/": { title: "Overview", breadcrumb: "Overview" },
+  "/requests": { title: "Relief Requests", breadcrumb: "Relief Requests" },
+  "/inventory": { title: "Inventory", breadcrumb: "Inventory" },
+  "/allocation": {
+    title: "Resource Allocation",
+    breadcrumb: "Resource Allocation",
+  },
+  "/analytics": { title: "Demand Analytics", breadcrumb: "Demand Analytics" },
+};
+
+function AppRoutes() {
+  const location = useLocation();
   const backendHealth = useBackendHealth();
+  const meta = ROUTE_META[location.pathname] || {
+    title: "Page Not Found",
+    breadcrumb: "404",
+  };
 
   return (
+    <DashboardLayout
+      pageTitle={meta.title}
+      breadcrumb={meta.breadcrumb}
+      backendHealth={backendHealth}
+    >
+      <Routes>
+        <Route
+          path="/"
+          element={<OverviewPage backendHealth={backendHealth} />}
+        />
+        <Route path="/requests" element={<ReliefRequestsPage />} />
+        <Route path="/inventory" element={<InventoryPage />} />
+        <Route path="/allocation" element={<ResourceAllocationPage />} />
+        <Route path="/analytics" element={<DemandAnalyticsPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </DashboardLayout>
+  );
+}
+
+export default function App() {
+  return (
     <BrowserRouter>
-      <AppShell status={backendHealth.status}>
-        <Routes>
-          <Route path="/" element={<HomePage backendHealth={backendHealth} />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </AppShell>
+      <DemoOperationsProvider>
+        <AppRoutes />
+      </DemoOperationsProvider>
     </BrowserRouter>
   );
 }

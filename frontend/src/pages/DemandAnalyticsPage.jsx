@@ -1,0 +1,284 @@
+import { useMemo, useState } from "react";
+import { DataTable } from "../components/DataTable";
+import { DemoNotice } from "../components/DemoNotice";
+import { FilterDropdown } from "../components/FilterDropdown";
+import { MetricCard } from "../components/MetricCard";
+import { CategoryBreakdownChart } from "../components/charts/CategoryBreakdownChart";
+import { DemandTrendChart } from "../components/charts/DemandTrendChart";
+import { PriorityBreakdownChart } from "../components/charts/PriorityBreakdownChart";
+import { useDemoOperations } from "../context/DemoOperationsContext";
+import {
+  DEMO_DEMAND_TREND_SERIES,
+  DEMO_LOCATION_DEMAND,
+  PRIORITY_LEVELS,
+  RELIEF_CATEGORIES,
+} from "../data/demoData";
+import workspace from "../styles/Workspace.module.css";
+import styles from "./DemandAnalyticsPage.module.css";
+
+const DATE_RANGE_OPTIONS = [
+  { value: "7d", label: "Last 7 days" },
+  { value: "14d", label: "Last 14 days" },
+  { value: "30d", label: "Last 30 days" },
+];
+
+const DATE_RANGE_FACTORS = {
+  "7d": 1,
+  "14d": 1.85,
+  "30d": 3.4,
+};
+
+const LOCATION_COLUMNS = [
+  { key: "location", header: "Location" },
+  {
+    key: "requests",
+    header: "Sample Requests",
+    align: "right",
+    render: (row) => (
+      <span className={workspace.numeric}>{row.requests}</span>
+    ),
+  },
+  {
+    key: "totalUnits",
+    header: "Requested Units",
+    align: "right",
+    render: (row) => (
+      <span className={workspace.numeric}>
+        {row.totalUnits.toLocaleString()}
+      </span>
+    ),
+  },
+  { key: "primaryCategory", header: "Primary Category" },
+  {
+    key: "criticalShare",
+    header: "Critical Share",
+    align: "right",
+    render: (row) => (
+      <span className={workspace.numeric}>{row.criticalShare}</span>
+    ),
+  },
+];
+
+export function DemandAnalyticsPage() {
+  const { requests } = useDemoOperations();
+  const [dateRange, setDateRange] = useState("7d");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+
+  const filteredRequests = useMemo(
+    () =>
+      categoryFilter === "ALL"
+        ? requests
+        : requests.filter((req) => req.category === categoryFilter),
+    [requests, categoryFilter]
+  );
+
+  const trendSeries = useMemo(() => {
+    const baseSeries =
+      DEMO_DEMAND_TREND_SERIES[dateRange] || DEMO_DEMAND_TREND_SERIES["7d"];
+    if (categoryFilter === "ALL") {
+      return baseSeries;
+    }
+    const categoryWeight = Math.max(
+      0.18,
+      filteredRequests.length / Math.max(requests.length, 1)
+    );
+    return baseSeries.map((point) => ({
+      ...point,
+      requests: Math.max(1, Math.round(point.requests * categoryWeight)),
+      units: Math.max(20, Math.round(point.units * categoryWeight)),
+    }));
+  }, [dateRange, categoryFilter, filteredRequests.length, requests.length]);
+
+  const categoryBreakdown = useMemo(
+    () =>
+      RELIEF_CATEGORIES.map((category) => {
+        const matching = requests.filter((req) => req.category === category);
+        const units = matching.reduce((sum, req) => sum + req.quantity, 0);
+        return {
+          category,
+          requests: matching.length,
+          units,
+        };
+      }),
+    [requests]
+  );
+
+  const priorityBreakdown = useMemo(
+    () =>
+      PRIORITY_LEVELS.map((level) => ({
+        label: level,
+        count: filteredRequests.filter((req) => req.priority === level).length,
+      })),
+    [filteredRequests]
+  );
+
+  const locationSummary = useMemo(() => {
+    const factor = DATE_RANGE_FACTORS[dateRange] || 1;
+    return DEMO_LOCATION_DEMAND.filter(
+      (loc) =>
+        categoryFilter === "ALL" || loc.primaryCategory === categoryFilter
+    ).map((loc) => ({
+      ...loc,
+      requests: Math.round(loc.requests * factor),
+      totalUnits: Math.round(loc.totalUnits * factor),
+    }));
+  }, [dateRange, categoryFilter]);
+
+  const summaryStats = useMemo(() => {
+    const totalTrendRequests = trendSeries.reduce(
+      (sum, item) => sum + item.requests,
+      0
+    );
+    const totalTrendUnits = trendSeries.reduce(
+      (sum, item) => sum + item.units,
+      0
+    );
+    const avgDailyRequests = Math.round(
+      totalTrendRequests / Math.max(trendSeries.length, 1)
+    );
+    const topLocation = locationSummary[0]?.location || "All Regions";
+
+    return {
+      totalTrendRequests,
+      totalTrendUnits,
+      avgDailyRequests,
+      topLocation,
+    };
+  }, [trendSeries, locationSummary]);
+
+  return (
+    <div className={workspace.page}>
+      <div className={workspace.pageHeader}>
+        <div>
+          <h2 className={workspace.heading}>Demand Analytics</h2>
+          <p className={workspace.subheading}>
+            Explore historical sample winter relief demand patterns across
+            categories, priorities, and regions.
+          </p>
+        </div>
+      </div>
+
+      <DemoNotice
+        title="Demonstration Analytics Only"
+        message="Charts and regional totals below are built from static sample data. These are not generated by a trained ML model—predictive demand forecasting will be implemented in Part 5."
+      />
+
+      <section className={workspace.filterPanel} aria-label="Analytics filters">
+        <div className={styles.filterGroup}>
+          <label htmlFor="analytics-date-range" className={styles.filterLabel}>
+            Date range
+          </label>
+          <select
+            id="analytics-date-range"
+            value={dateRange}
+            onChange={(event) => setDateRange(event.target.value)}
+            className={styles.select}
+          >
+            {DATE_RANGE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <FilterDropdown
+          id="analytics-category"
+          label="Category focus"
+          value={categoryFilter}
+          onChange={setCategoryFilter}
+          options={RELIEF_CATEGORIES}
+          allLabel="All categories"
+        />
+
+        {categoryFilter !== "ALL" || dateRange !== "7d" ? (
+          <button
+            type="button"
+            onClick={() => {
+              setDateRange("7d");
+              setCategoryFilter("ALL");
+            }}
+            className={workspace.secondaryButton}
+          >
+            Reset filters
+          </button>
+        ) : null}
+      </section>
+
+      <section className={workspace.metricsGrid} aria-label="Analytics summary">
+        <MetricCard
+          label="Window Request Volume"
+          value={summaryStats.totalTrendRequests}
+          caption={`Sample total across selected window`}
+        />
+        <MetricCard
+          label="Window Unit Volume"
+          value={summaryStats.totalTrendUnits.toLocaleString()}
+          caption="Sample relief units requested"
+        />
+        <MetricCard
+          label="Avg Requests / Interval"
+          value={summaryStats.avgDailyRequests}
+          caption="Descriptive sample average"
+        />
+        <MetricCard
+          label="Leading Sample Region"
+          value={summaryStats.topLocation.split(",")[0]}
+          caption="Highest demand in active filter"
+        />
+      </section>
+
+      <DemandTrendChart
+        title={`Demand Trend (${
+          DATE_RANGE_OPTIONS.find((o) => o.value === dateRange)?.label || ""
+        })`}
+        subtitle={
+          categoryFilter === "ALL"
+            ? "Sample request trajectory across all winter relief categories"
+            : `Sample request trajectory filtered to ${categoryFilter}`
+        }
+        data={trendSeries}
+      />
+
+      <section className={styles.twoColumnCharts}>
+        <CategoryBreakdownChart
+          title="Relief Category Distribution"
+          subtitle="Total sample units requested per supply category"
+          items={categoryBreakdown}
+        />
+        <PriorityBreakdownChart
+          title="Priority Distribution"
+          subtitle={
+            categoryFilter === "ALL"
+              ? "Urgency breakdown across sample requests"
+              : `Urgency breakdown for ${categoryFilter}`
+          }
+          items={priorityBreakdown}
+        />
+      </section>
+
+      <section className={styles.locationSection}>
+        <div className={workspace.sectionHeader}>
+          <div>
+            <h3 className={workspace.sectionTitle}>
+              Location-Wise Demand Summary
+            </h3>
+            <p className={workspace.sectionSubtitle}>
+              Regional breakdown using demonstration figures scaled to selected
+              window
+            </p>
+          </div>
+        </div>
+
+        <DataTable
+          columns={LOCATION_COLUMNS}
+          rows={locationSummary}
+          emptyTitle="No regional summary matches selected category"
+          emptyDescription="Choose All categories to inspect demand across every demonstration region."
+          emptyActionLabel="Show all categories"
+          onEmptyAction={() => setCategoryFilter("ALL")}
+        />
+      </section>
+    </div>
+  );
+}

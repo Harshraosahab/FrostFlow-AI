@@ -1,25 +1,44 @@
 :root {
-  /* Palette - Restrained winter slate and glacier accent */
+  /* Light workspace surfaces */
   --color-bg-page: #f8fafc;
   --color-bg-surface: #ffffff;
   --color-bg-subtle: #f1f5f9;
+  --color-bg-hover: #f8fafc;
 
+  /* Dark navy sidebar surfaces */
+  --color-sidebar-bg: #0f172a;
+  --color-sidebar-surface: #1e293b;
+  --color-sidebar-border: #1e293b;
+  --color-sidebar-text: #cbd5e1;
+  --color-sidebar-text-muted: #94a3b8;
+  --color-sidebar-text-active: #ffffff;
+
+  /* Borders */
   --color-border-primary: #e2e8f0;
   --color-border-strong: #cbd5e1;
 
+  /* Typography */
   --color-text-primary: #0f172a;
   --color-text-secondary: #475569;
   --color-text-muted: #64748b;
 
+  /* Restrained blue & icy-cyan accents */
   --color-accent: #0369a1;
   --color-accent-hover: #075985;
+  --color-accent-cyan: #38bdf8;
   --color-accent-soft: #e0f2fe;
   --color-accent-border: #bae6fd;
 
+  /* Semantic statuses */
   --color-success-text: #15803d;
   --color-success-bg: #f0fdf4;
   --color-success-border: #bbf7d0;
   --color-success-dot: #16a34a;
+
+  --color-warning-text: #b45309;
+  --color-warning-bg: #fffbeb;
+  --color-warning-border: #fde68a;
+  --color-warning-dot: #d97706;
 
   --color-error-text: #b91c1c;
   --color-error-bg: #fef2f2;
@@ -31,7 +50,12 @@
   --color-info-border: #bae6fd;
   --color-info-dot: #0284c7;
 
-  /* Typography */
+  --color-neutral-text: #475569;
+  --color-neutral-bg: #f1f5f9;
+  --color-neutral-border: #e2e8f0;
+  --color-neutral-dot: #64748b;
+
+  /* Fonts */
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
@@ -42,8 +66,10 @@
   --radius-md: 6px;
   --radius-lg: 8px;
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 10px 25px rgba(15, 23, 42, 0.14);
 
-  /* Spacing & Layout */
-  --container-max-width: 1040px;
-  --header-height: 56px;
+  /* Dimensions */
+  --sidebar-width: 244px;
+  --topbar-height: 60px;
 }

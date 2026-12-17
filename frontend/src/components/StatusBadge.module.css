@@ -2,11 +2,11 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 3px 9px;
   border-radius: var(--radius-md);
   font-size: 12px;
   font-weight: 500;
-  line-height: 1.2;
+  line-height: 1.3;
   border: 1px solid transparent;
   white-space: nowrap;
 }
@@ -18,32 +18,52 @@
   flex-shrink: 0;
 }
 
-.checking {
+.info {
   color: var(--color-info-text);
   background-color: var(--color-info-bg);
   border-color: var(--color-info-border);
 }
 
-.checking .dot {
+.info .dot {
   background-color: var(--color-info-dot);
 }
 
-.connected {
+.success {
   color: var(--color-success-text);
   background-color: var(--color-success-bg);
   border-color: var(--color-success-border);
 }
 
-.connected .dot {
+.success .dot {
   background-color: var(--color-success-dot);
 }
 
-.unavailable {
+.warning {
+  color: var(--color-warning-text);
+  background-color: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+}
+
+.warning .dot {
+  background-color: var(--color-warning-dot);
+}
+
+.error {
   color: var(--color-error-text);
   background-color: var(--color-error-bg);
   border-color: var(--color-error-border);
 }
 
-.unavailable .dot {
+.error .dot {
   background-color: var(--color-error-dot);
+}
+
+.neutral {
+  color: var(--color-neutral-text);
+  background-color: var(--color-neutral-bg);
+  border-color: var(--color-neutral-border);
+}
+
+.neutral .dot {
+  background-color: var(--color-neutral-dot);
 }
