@@ -6,7 +6,7 @@ from typing import Any, Optional
 from fastapi import status
 from pymongo import DESCENDING, ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from app.core.database import RELIEF_REQUESTS_COLLECTION
 from app.core.exceptions import AppException
@@ -36,8 +36,30 @@ async def create_relief_request(
     db: AsyncDatabase, payload: ReliefRequestCreate
 ) -> ReliefRequestResponse:
     """Insert a new relief request document into MongoDB."""
+    created, _ = await create_relief_request_idempotent(db, payload, idempotency_key=None)
+    return created
+
+
+async def create_relief_request_idempotent(
+    db: AsyncDatabase,
+    payload: ReliefRequestCreate,
+    idempotency_key: Optional[str] = None,
+) -> tuple[ReliefRequestResponse, bool]:
+    """Insert a relief request or return an existing one if the idempotency key already exists."""
+    collection = db[RELIEF_REQUESTS_COLLECTION]
+
+    if idempotency_key:
+        try:
+            existing = await collection.find_one(
+                {"idempotency_key": idempotency_key}, {"_id": 0}
+            )
+            if existing is not None:
+                return _to_response(existing), True
+        except PyMongoError as exc:
+            raise_database_exception(exc)
+
     now = utc_now()
-    document = {
+    document: dict[str, Any] = {
         "id": str(uuid.uuid4()),
         "requester_name": payload.requester_name,
         "location": payload.location,
@@ -50,12 +72,23 @@ async def create_relief_request(
         "created_at": now,
         "updated_at": now,
     }
+    if idempotency_key:
+        document["idempotency_key"] = idempotency_key
+
     try:
-        await db[RELIEF_REQUESTS_COLLECTION].insert_one(dict(document))
+        await collection.insert_one(dict(document))
+    except DuplicateKeyError as exc:
+        if idempotency_key:
+            existing = await collection.find_one(
+                {"idempotency_key": idempotency_key}, {"_id": 0}
+            )
+            if existing is not None:
+                return _to_response(existing), True
+        raise_database_exception(exc)
     except PyMongoError as exc:
         raise_database_exception(exc)
 
-    return _to_response(document)
+    return _to_response(document), False
 
 
 async def list_relief_requests(

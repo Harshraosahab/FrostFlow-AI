@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.api.ai import router as ai_router
 from app.api.allocations import router as allocations_router
 from app.api.health import router as health_router
 from app.api.inventory import router as inventory_router
@@ -12,3 +13,4 @@ api_router.include_router(health_router)
 api_router.include_router(requests_router)
 api_router.include_router(inventory_router)
 api_router.include_router(allocations_router)
+api_router.include_router(ai_router)

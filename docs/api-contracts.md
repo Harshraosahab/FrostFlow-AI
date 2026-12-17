@@ -113,7 +113,65 @@ Retrieves a single allocation record by `id`.
 
 ---
 
-## 6. Error-Handling Conventions
+## 6. AI Classification Endpoints (`/api/ai`) — Part 4
+
+### `POST /api/ai/classify` (`200 OK` | `422`)
+Analyzes an unstructured relief request message without writing to the database.
+- **Request**:
+```json
+{
+  "message": "We urgently need 50 blankets and 100 food packets for families staying at a shelter in Ludhiana."
+}
+```
+- **Response**:
+```json
+{
+  "original_message": "We urgently need 50 blankets and 100 food packets for families staying at a shelter in Ludhiana.",
+  "category": "Blankets and Food",
+  "detected_categories": ["Blankets", "Food"],
+  "primary_db_category": "blankets",
+  "items": [
+    {
+      "item_name": "Blankets",
+      "category": "Blankets",
+      "quantity": 50,
+      "unit": "units",
+      "raw_text": "50 blankets",
+      "confidence": 0.95
+    },
+    {
+      "item_name": "Food packets",
+      "category": "Food",
+      "quantity": 100,
+      "unit": "packets",
+      "raw_text": "100 food packets",
+      "confidence": 0.95
+    }
+  ],
+  "location": "Ludhiana",
+  "priority": "High",
+  "priority_level": "high",
+  "confidence": 0.94,
+  "field_confidence": {
+    "category": 0.98,
+    "quantity": 0.95,
+    "location": 0.92,
+    "priority": 0.95
+  },
+  "needs_review": false,
+  "review_reasons": [],
+  "classification_method": "hybrid_rule_lexicon_v1"
+}
+```
+
+### `POST /api/ai/classify-and-create` (`201 Created` | `200 OK` replay | `422` | `503`)
+Classifies the message, validates required fields (accepting optional reviewed overrides for `requester_name`, `location`, `category`, `quantity`, `unit`, `priority`, `description`), and persists the relief request to MongoDB.
+- Supports `Idempotency-Key` header or `idempotency_key` body field; replays return `200 OK` with `"idempotent_replay": true` without creating duplicate records.
+- Returns `422 insufficient_extracted_data` if location or numeric quantity could not be extracted and no reviewed override was provided.
+
+---
+
+## 7. Error-Handling Conventions
 
 All handled errors return `ErrorResponse`:
 
@@ -128,15 +186,14 @@ All handled errors return `ErrorResponse`:
 | :--- | :--- | :--- |
 | `404` | `request_not_found` / `inventory_not_found` / `allocation_not_found` / `http_404` | Resource or route missing |
 | `409` | `duplicate_resource` | Duplicate unique identifier |
-| `422` | `validation_error` / `invalid_stock_quantity` | Schema validation or stock invariant violation |
+| `422` | `validation_error` / `invalid_stock_quantity` / `insufficient_extracted_data` | Validation, stock invariant, or missing extracted fields |
 | `503` | `database_unavailable` | MongoDB connection unreachable or failed |
 | `500` | `internal_server_error` | Unhandled exception |
 
 ---
 
-## 7. Planned Endpoints (Future Phases — Not Implemented)
+## 8. Planned Endpoints (Future Phases — Not Implemented)
 
-- `POST /api/requests/{id}/classify` — AI emergency urgency and category classification (Part 4)
 - `GET /api/forecasts` — ML winter relief demand forecasts (Part 5)
 - `POST /api/allocations/recommend` — Intelligent resource allocation engine (Part 6)
 - `GET /api/hotspots` — Regional demand hotspot summaries (Part 7+)

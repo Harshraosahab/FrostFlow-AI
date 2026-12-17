@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { AiRequestAssistant } from "../components/AiRequestAssistant";
 import { DataTable } from "../components/DataTable";
 import { ErrorState } from "../components/ErrorState";
 import { FilterDropdown } from "../components/FilterDropdown";
@@ -369,6 +370,17 @@ export function ReliefRequestsPage() {
           </button>
         </div>
       ) : null}
+
+      <AiRequestAssistant
+        onRequestCreated={async (result) => {
+          const created = result.request;
+          setSuccessMessage(
+            `AI-assisted request ${shortId(created.id)} created for ${created.location} (${created.quantity} ${created.unit}) and saved to MongoDB.`
+          );
+          setCurrentPage(1);
+          await loadRequests();
+        }}
+      />
 
       <section className={workspace.filterPanel} aria-label="Request filters">
         <SearchBar

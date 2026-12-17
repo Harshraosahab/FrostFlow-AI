@@ -70,6 +70,11 @@ class DatabaseManager:
         await requests_col.create_index([("status", ASCENDING)])
         await requests_col.create_index([("priority", ASCENDING)])
         await requests_col.create_index([("category", ASCENDING)])
+        await requests_col.create_index(
+            [("idempotency_key", ASCENDING)],
+            unique=True,
+            partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        )
 
         inventory_col = db[INVENTORY_COLLECTION]
         await inventory_col.create_index([("id", ASCENDING)], unique=True)

@@ -78,8 +78,21 @@ MongoDB (frostflow_ai)
 
 ---
 
-## 5. Planned Future Phases (Not Yet Implemented)
+## 5. AI Request Classification Architecture (Part 4)
 
-- **AI/ML (Parts 4–5)**: Automated emergency request classification (Amazon Bedrock) and winter demand forecasting (Pandas, NumPy, scikit-learn).
+- **Classifier Module (`backend/app/ai/classifier.py`)**: Implements `hybrid_rule_lexicon_v1`, a deterministic, explainable hybrid rule and weighted-lexicon NLP engine requiring no external paid API keys.
+  - **Category Detection**: Scores weighted phrases across 8 categories (`Food`, `Drinking Water`, `Medical Supplies`, `Blankets`, `Clothing`, `Shelter`, `Hygiene Kits`, `Other`) with context guards (e.g., `"at a shelter in Ludhiana"` is treated as location context rather than a Shelter kit request).
+  - **Quantity & Item Extraction**: Extracts numeric quantities (`50 blankets`, `100 food packets`, `20 litres of water`) while filtering non-supply counts (`families`, `days`, `Sector`, `Ward`) and never inventing missing quantities.
+  - **Location Extraction**: Extracts explicitly named cities, districts, localities, or named shelters; returns `null` when missing or generic.
+  - **Priority Scoring**: Weighted indicators classify `Critical`, `High`, `Medium`, or `Low`, flagging conflicting urgency signals.
+  - **Confidence & Human Review**: Computes weighted confidence (`0.30*category + 0.25*quantity + 0.25*location + 0.20*priority`). Sets `needs_review = true` whenever location is missing/ambiguous, quantity is missing/conflicting, category is `Other`, urgency signals conflict, or confidence is below `0.75`.
+- **Idempotency**: `relief_requests` maintains a partial unique index on `idempotency_key` (`{"idempotency_key": {"$type": "string"}}`) so `POST /api/ai/classify-and-create` safely replays without creating duplicate MongoDB records.
+- **Frontend Assistant (`frontend/src/components/AiRequestAssistant.jsx`)**: Integrated into the Relief Requests page; lets coordinators analyze unstructured messages, inspect confidence and review warnings, edit extracted fields, and explicitly save via `POST /api/ai/classify-and-create`.
+
+---
+
+## 6. Planned Future Phases (Not Yet Implemented)
+
+- **ML Demand Forecasting (Part 5)**: Time-series forecasting using Pandas, NumPy, and scikit-learn.
 - **Intelligent Allocation (Part 6)**: Transactional multi-depot stock matching and automated stock reservation/deduction.
 - **AWS Deployment (Later Phases)**: AWS Lambda, Amazon API Gateway, Amazon DynamoDB / DocumentDB / S3, EventBridge, and SNS.

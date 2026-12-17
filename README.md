@@ -8,7 +8,7 @@
 
 FrostFlow AI is a full-stack web platform built to help winter relief organizations intake regional aid requests, manage relief inventory, track allocation records, and prepare for demand forecasting and intelligent dispatch.
 
-This repository currently contains **Part 3 (Backend Development and MongoDB Integration)** of a ten-part development roadmap.
+This repository currently contains **Part 4 (AI-Powered Relief Request Classification)** of a ten-part development roadmap.
 
 ---
 
@@ -164,9 +164,10 @@ Invoke-RestMethod -Uri http://localhost:8000/api/health/db
 
 ## 8. Current Development Status
 
-**Parts 1–3 — Complete**
+**Parts 1–4 — Complete**
 - React + Vite 5-page operations dashboard connected to FastAPI + MongoDB for Relief Requests, Inventory, Overview metrics, and Allocation record storage.
 - PyMongo `AsyncMongoClient` lifecycle management, collection indexes, stock invariant validation, and automated Pytest suite.
+- Hybrid rule- and weighted-lexicon NLP classifier (`POST /api/ai/classify` and idempotent `POST /api/ai/classify-and-create`) integrated with the **AI Relief Request Assistant** on the Relief Requests page.
 
-**Upcoming Phases (Parts 4–10) — Planned (Not Yet Implemented)**
-- AI emergency classification, ML winter demand forecasting (trend chart and regional demand summary currently display clearly labeled sample data), intelligent transactional resource allocation, hotspot maps, and AWS deployment.
+**Upcoming Phases (Parts 5–10) — Planned (Not Yet Implemented)**
+- ML winter demand forecasting (trend chart and regional demand summary currently display clearly labeled sample data), intelligent transactional resource allocation, hotspot maps, and AWS deployment.
