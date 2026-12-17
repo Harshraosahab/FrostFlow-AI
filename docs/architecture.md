@@ -28,9 +28,9 @@ FrostFlow AI consists of:
 
 | Collection | Purpose | Indexes |
 | :--- | :--- | :--- |
-| `relief_requests` | Winter relief requests | `id` (unique), `status`, `priority`, `category` |
+| `relief_requests` | Winter relief requests | `id` (unique), `status`, `priority`, `category`, `idempotency_key` (partial unique) |
 | `inventory` | Warehouse supply stock | `id` (unique), `category` |
-| `allocations` | Allocation tracking links | `id` (unique), `request_id` |
+| `allocations` | Allocation tracking & reservations | `id` (unique), `request_id`, `inventory_id`, `status`, `idempotency_key` (partial unique), `uniq_active_request_allocation` (partial unique on `reserving`/`reserved`/`approved`) |
 
 Public identifiers use UUID v4 strings (`id`) rather than exposing internal MongoDB `_id` ObjectIds.
 
@@ -110,7 +110,24 @@ MongoDB (frostflow_ai)
 
 ---
 
-## 7. Planned Future Phases (Not Yet Implemented)
+## 7. Intelligent Resource Allocation Architecture (Part 6)
 
-- **Intelligent Allocation (Part 6)**: Transactional multi-depot stock matching and automated stock reservation/deduction.
+- **Scoring & Matching Engine (`backend/app/services/allocation_engine.py`)**:
+  - Read-only, deterministic scoring out of `100` points:
+    - **Priority weight (`0–60`)**: `critical = 60`, `high = 40`, `medium = 24`, `low = 10` (ensuring `critical` outscores all lower tiers).
+    - **Waiting time bonus (`0–15`)**: `min(15.0, waiting_hours * 0.25)` based on request `created_at`.
+    - **Stock coverage bonus (`0–25`)**: `25.0` when matching category inventory has `unreserved >= requested_quantity`; proportional partial score (`<= 15.0`) when stock is insufficient; `0.0` when ineligible or already allocated.
+  - Outcomes: `recommended`, `insufficient_stock`, `already_allocated`, `not_eligible`.
+  - No geographical distances or GPS coordinates are fabricated.
+- **Standalone MongoDB Concurrency, Idempotency & Compensation (`backend/app/services/allocation_service.py`)**:
+  - Does not rely on replica-set multi-document transactions.
+  - Enforces uniqueness at the database level with partial unique indexes on `idempotency_key` and active `request_id` (`reserving`, `reserved`, `approved`).
+  - Commit lifecycle (`reserving` → atomic conditional `inventory.find_one_and_update` checking `available_quantity - reserved_quantity >= allocated_quantity` via `$expr`, incrementing `reserved_quantity` and recording `active_reservations.<reservation_token>` → `reserved`).
+  - If confirmation fails after reserving, `_compensate_inventory_reservation` atomically decrements only that token's reservation. `recover_incomplete_allocations` recovers stale `reserving` intents.
+  - Release (`POST /api/allocations/{id}/release`) atomically transitions `reserved` → `releasing` → `released`, restores exact reserved stock, prevents double-release, and retains the full audit record without mutating `relief_requests.status`.
+
+---
+
+## 8. Planned Future Phases (Not Yet Implemented)
+
 - **AWS Deployment (Later Phases)**: AWS Lambda, Amazon API Gateway, Amazon DynamoDB / DocumentDB / S3, EventBridge, and SNS.

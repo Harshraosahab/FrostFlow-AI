@@ -83,6 +83,21 @@ class DatabaseManager:
         allocations_col = db[ALLOCATIONS_COLLECTION]
         await allocations_col.create_index([("id", ASCENDING)], unique=True)
         await allocations_col.create_index([("request_id", ASCENDING)])
+        await allocations_col.create_index([("inventory_id", ASCENDING)])
+        await allocations_col.create_index([("status", ASCENDING)])
+        await allocations_col.create_index(
+            [("idempotency_key", ASCENDING)],
+            unique=True,
+            partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        )
+        await allocations_col.create_index(
+            [("request_id", ASCENDING)],
+            unique=True,
+            name="uniq_active_request_allocation",
+            partialFilterExpression={
+                "status": {"$in": ["reserving", "reserved", "approved"]}
+            },
+        )
 
         self._indexes_ready = True
 

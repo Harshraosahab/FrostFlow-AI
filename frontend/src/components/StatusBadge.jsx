@@ -12,6 +12,16 @@ const STATUS_VARIANTS = {
   fulfilled: { label: "Fulfilled", tone: "success" },
   cancelled: { label: "Cancelled", tone: "neutral" },
 
+  recommended: { label: "Recommended", tone: "info" },
+  reserving: { label: "Reserving", tone: "info" },
+  reserved: { label: "Reserved", tone: "success" },
+  failed: { label: "Failed", tone: "error" },
+  releasing: { label: "Releasing", tone: "warning" },
+  released: { label: "Released", tone: "neutral" },
+  insufficient_stock: { label: "Insufficient Stock", tone: "warning" },
+  already_allocated: { label: "Already Allocated", tone: "success" },
+  not_eligible: { label: "Not Eligible", tone: "neutral" },
+
   in_stock: { label: "In Stock", tone: "success" },
   low_stock: { label: "Low Stock", tone: "warning" },
   out_of_stock: { label: "Out of Stock", tone: "error" },

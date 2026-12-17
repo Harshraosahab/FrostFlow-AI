@@ -8,6 +8,13 @@ export function fetchAllocations(params = {}, options = {}) {
   });
 }
 
+export function fetchAllocationById(allocationId, options = {}) {
+  return apiRequest(`/api/allocations/${encodeURIComponent(allocationId)}`, {
+    method: "GET",
+    ...options,
+  });
+}
+
 export function createAllocation(payload, options = {}) {
   return apiRequest("/api/allocations", {
     method: "POST",
@@ -16,9 +23,35 @@ export function createAllocation(payload, options = {}) {
   });
 }
 
-export function fetchAllocationById(allocationId, options = {}) {
-  return apiRequest(`/api/allocations/${encodeURIComponent(allocationId)}`, {
-    method: "GET",
+export function recommendAllocations(payload = {}, options = {}) {
+  return apiRequest("/api/allocations/recommend", {
+    method: "POST",
+    body: payload,
     ...options,
   });
+}
+
+export function commitAllocation(payload, idempotencyKey, options = {}) {
+  const headers = idempotencyKey
+    ? { "Idempotency-Key": idempotencyKey }
+    : {};
+  return apiRequest("/api/allocations/commit", {
+    method: "POST",
+    body: {
+      ...payload,
+      ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+    },
+    headers,
+    ...options,
+  });
+}
+
+export function releaseAllocation(allocationId, options = {}) {
+  return apiRequest(
+    `/api/allocations/${encodeURIComponent(allocationId)}/release`,
+    {
+      method: "POST",
+      ...options,
+    }
+  );
 }

@@ -96,17 +96,24 @@ Deletes an inventory item and returns `{"deleted": true, "id": "..."}`.
 
 ---
 
-## 5. Allocation Record Endpoints (`/api/allocations`)
+## 5. Allocation Endpoints (`/api/allocations`) — Parts 3 & 6
 
-*Part 3 supports basic allocation record storage and retrieval only. Stock is not deducted automatically.*
+Lifecycle statuses: `"recommended" | "reserving" | "reserved" | "failed" | "releasing" | "released"` (plus Part 3 `"pending" | "approved" | "cancelled"`).
 
-Allowed `status`: `"pending" | "approved" | "cancelled"` (default `"pending"`).
+### `POST /api/allocations/recommend` (`200 OK` | `404` | `503`)
+Read-only deterministic evaluation of eligible requests against unreserved inventory (`{"request_id": "..."}` optional). Returns `score`, `score_breakdown`, `allocation_status` (`recommended | insufficient_stock | already_allocated | not_eligible`), and `explanation` without reserving stock.
 
-### `POST /api/allocations` (`201 Created` | `404` | `422`)
-Stores an allocation link (`request_id`, `inventory_id`, `allocated_quantity` > 0, `status`). Returns `404` if either `request_id` or `inventory_id` does not exist.
+### `POST /api/allocations/commit` (`201 Created` | `200 OK` replay | `404` | `409` | `422` | `503`)
+Requires `confirm: true` and `idempotency_key` (body or `Idempotency-Key` header). Atomically reserves unreserved stock and creates a `reserved` allocation. Replaying the same `idempotency_key` returns `200 OK` with `"idempotent_replay": true`; concurrent conflicting requests return `409` (`insufficient_stock` or `request_already_allocated`).
+
+### `POST /api/allocations/{allocation_id}/release` (`200 OK` | `404` | `409` | `503`)
+Releases stock from a `reserved` allocation back to unreserved inventory (`status: "released"`), preventing double-release while retaining audit history.
+
+### `POST /api/allocations` (`201 Created` | `404` | `409` | `422`)
+Part 3 basic allocation link storage without stock deduction.
 
 ### `GET /api/allocations` (`200 OK`)
-Lists allocation records with optional `request_id`, `status`, `limit`, and `offset`.
+Lists allocation records with optional `request_id`, `inventory_id`, `status`, `limit`, and `offset`.
 
 ### `GET /api/allocations/{allocation_id}` (`200 OK` | `404`)
 Retrieves a single allocation record by `id`.

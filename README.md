@@ -8,7 +8,7 @@
 
 FrostFlow AI is a full-stack web platform built to help winter relief organizations intake regional aid requests, manage relief inventory, track allocation records, and prepare for demand forecasting and intelligent dispatch.
 
-This repository currently contains **Part 5 (AI-Powered Demand Prediction Engine)** of a ten-part development roadmap.
+This repository currently contains **Part 6 (Intelligent Resource Allocation Engine)** of a ten-part development roadmap.
 
 ---
 
@@ -164,11 +164,12 @@ Invoke-RestMethod -Uri http://localhost:8000/api/health/db
 
 ## 8. Current Development Status
 
-**Parts 1–5 — Complete**
-- React + Vite 5-page operations dashboard connected to FastAPI + MongoDB for Relief Requests, Inventory, Overview metrics, Allocation record storage, and Demand Analytics & Forecasting.
+**Parts 1–6 — Complete**
+- React + Vite 5-page operations dashboard connected to FastAPI + MongoDB for Relief Requests, Inventory, Overview metrics, Intelligent Resource Allocation, and Demand Analytics & Forecasting.
 - PyMongo `AsyncMongoClient` lifecycle management, collection indexes, stock invariant validation, and automated Pytest suite.
 - Hybrid rule- and weighted-lexicon NLP classifier (`POST /api/ai/classify` and idempotent `POST /api/ai/classify-and-create`) integrated with the **AI Relief Request Assistant** on the Relief Requests page.
 - Demand prediction engine (`GET /api/analytics/demand-history`, `/api/analytics/forecast`, `/api/analytics/forecast/summary`) using Pandas/NumPy/scikit-learn `RandomForestRegressor` with chronological train/test validation, rolling-average baseline fallback, explicit `insufficient_data` reporting, read-only inventory comparison, and an isolated 28-day demonstration dataset preview (`?source=demo`).
+- Intelligent Resource Allocation Engine (`POST /api/allocations/recommend`, atomic idempotent `POST /api/allocations/commit`, and `POST /api/allocations/{id}/release`) with deterministic scoring, concurrency-safe standalone MongoDB reservations, compensation recovery, and full UI lifecycle management.
 
-**Upcoming Phases (Parts 6–10) — Planned (Not Yet Implemented)**
-- Intelligent transactional resource allocation, interactive hotspot maps, notification services, and AWS deployment.
+**Upcoming Phases (Parts 7–10) — Planned (Not Yet Implemented)**
+- Interactive hotspot maps, notification services, NGO operations extensions, and AWS deployment.

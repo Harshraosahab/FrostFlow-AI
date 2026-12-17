@@ -21,9 +21,20 @@ export const REQUEST_STATUS_OPTIONS = [
 ];
 
 export const ALLOCATION_STATUS_OPTIONS = [
+  { value: "reserved", label: "Reserved" },
+  { value: "released", label: "Released" },
+  { value: "failed", label: "Failed" },
+  { value: "reserving", label: "Reserving" },
   { value: "pending", label: "Pending" },
   { value: "approved", label: "Approved" },
   { value: "cancelled", label: "Cancelled" },
+];
+
+export const RECOMMENDATION_OUTCOME_OPTIONS = [
+  { value: "recommended", label: "Recommended" },
+  { value: "insufficient_stock", label: "Insufficient Stock" },
+  { value: "already_allocated", label: "Already Allocated" },
+  { value: "not_eligible", label: "Not Eligible" },
 ];
 
 const CATEGORY_LABELS = Object.fromEntries(
