@@ -60,6 +60,9 @@ async def create_inventory_item(
     except PyMongoError as exc:
         raise_database_exception(exc)
 
+    from app.services.analytics_service import invalidate_forecast_cache
+
+    invalidate_forecast_cache()
     return _to_response(document)
 
 
@@ -172,6 +175,9 @@ async def update_inventory_item(
             status_code=status.HTTP_404_NOT_FOUND,
             error_code="inventory_not_found",
         )
+    from app.services.analytics_service import invalidate_forecast_cache
+
+    invalidate_forecast_cache()
     return _to_response(updated)
 
 
@@ -190,4 +196,7 @@ async def delete_inventory_item(
             status_code=status.HTTP_404_NOT_FOUND,
             error_code="inventory_not_found",
         )
+    from app.services.analytics_service import invalidate_forecast_cache
+
+    invalidate_forecast_cache()
     return DeleteResponse(deleted=True, id=inventory_id)

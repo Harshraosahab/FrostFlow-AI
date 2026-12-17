@@ -88,6 +88,9 @@ async def create_relief_request_idempotent(
     except PyMongoError as exc:
         raise_database_exception(exc)
 
+    from app.services.analytics_service import invalidate_forecast_cache
+
+    invalidate_forecast_cache()
     return _to_response(document), False
 
 
@@ -189,6 +192,9 @@ async def update_relief_request(
             status_code=status.HTTP_404_NOT_FOUND,
             error_code="request_not_found",
         )
+    from app.services.analytics_service import invalidate_forecast_cache
+
+    invalidate_forecast_cache()
     return _to_response(updated)
 
 
@@ -207,4 +213,7 @@ async def delete_relief_request(
             status_code=status.HTTP_404_NOT_FOUND,
             error_code="request_not_found",
         )
+    from app.services.analytics_service import invalidate_forecast_cache
+
+    invalidate_forecast_cache()
     return DeleteResponse(deleted=True, id=request_id)

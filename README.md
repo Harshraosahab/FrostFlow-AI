@@ -8,7 +8,7 @@
 
 FrostFlow AI is a full-stack web platform built to help winter relief organizations intake regional aid requests, manage relief inventory, track allocation records, and prepare for demand forecasting and intelligent dispatch.
 
-This repository currently contains **Part 4 (AI-Powered Relief Request Classification)** of a ten-part development roadmap.
+This repository currently contains **Part 5 (AI-Powered Demand Prediction Engine)** of a ten-part development roadmap.
 
 ---
 
@@ -20,13 +20,13 @@ During severe winter events, relief organizations face fragmented request intake
 
 ## 3. Technology Stack
 
-### Implemented in Parts 1–3
+### Implemented in Parts 1–5
 - **Frontend**: React, Vite, JavaScript, React Router, CSS Modules, Fetch API
-- **Backend**: Python, FastAPI, Pydantic, Uvicorn, PyMongo (`AsyncMongoClient`), python-dotenv, Pytest
+- **Backend**: Python, FastAPI, Pydantic, Uvicorn, PyMongo (`AsyncMongoClient`), Pandas, NumPy, scikit-learn, python-dotenv, Pytest
 - **Database**: MongoDB (`frostflow_ai` database with `relief_requests`, `inventory`, and `allocations` collections)
 
 ### Planned for Future Phases
-- **AI / ML**: Pandas, NumPy, scikit-learn, Amazon Bedrock
+- **AI / ML Expansion**: Amazon Bedrock integration
 - **AWS Infrastructure**: AWS Lambda, Amazon API Gateway, Amazon DynamoDB, Amazon S3, Amazon EventBridge, Amazon SNS
 
 ---
@@ -164,10 +164,11 @@ Invoke-RestMethod -Uri http://localhost:8000/api/health/db
 
 ## 8. Current Development Status
 
-**Parts 1–4 — Complete**
-- React + Vite 5-page operations dashboard connected to FastAPI + MongoDB for Relief Requests, Inventory, Overview metrics, and Allocation record storage.
+**Parts 1–5 — Complete**
+- React + Vite 5-page operations dashboard connected to FastAPI + MongoDB for Relief Requests, Inventory, Overview metrics, Allocation record storage, and Demand Analytics & Forecasting.
 - PyMongo `AsyncMongoClient` lifecycle management, collection indexes, stock invariant validation, and automated Pytest suite.
 - Hybrid rule- and weighted-lexicon NLP classifier (`POST /api/ai/classify` and idempotent `POST /api/ai/classify-and-create`) integrated with the **AI Relief Request Assistant** on the Relief Requests page.
+- Demand prediction engine (`GET /api/analytics/demand-history`, `/api/analytics/forecast`, `/api/analytics/forecast/summary`) using Pandas/NumPy/scikit-learn `RandomForestRegressor` with chronological train/test validation, rolling-average baseline fallback, explicit `insufficient_data` reporting, read-only inventory comparison, and an isolated 28-day demonstration dataset preview (`?source=demo`).
 
-**Upcoming Phases (Parts 5–10) — Planned (Not Yet Implemented)**
-- ML winter demand forecasting (trend chart and regional demand summary currently display clearly labeled sample data), intelligent transactional resource allocation, hotspot maps, and AWS deployment.
+**Upcoming Phases (Parts 6–10) — Planned (Not Yet Implemented)**
+- Intelligent transactional resource allocation, interactive hotspot maps, notification services, and AWS deployment.

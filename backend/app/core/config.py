@@ -16,6 +16,16 @@ def _parse_origins(raw_origins: str) -> list[str]:
     return [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
 
 
+def _parse_int_env(name: str, default: int, minimum: int = 0) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        return max(minimum, int(raw))
+    except ValueError:
+        return default
+
+
 @dataclass(frozen=True)
 class Settings:
     """Immutable application settings."""
@@ -26,6 +36,12 @@ class Settings:
     mongodb_uri: str
     database_name: str
     mongodb_connect_timeout_ms: int
+    forecast_horizon_days: int = 7
+    forecast_history_default_days: int = 30
+    forecast_min_active_days: int = 3
+    forecast_min_observations: int = 3
+    forecast_min_ml_days: int = 14
+    forecast_cache_ttl_seconds: int = 60
 
 
 @lru_cache
@@ -33,11 +49,6 @@ def get_settings() -> Settings:
     """Return cached application settings from environment variables."""
     default_origins = "http://localhost:5173,http://127.0.0.1:5173"
     parsed_origins = _parse_origins(os.getenv("CORS_ORIGINS", default_origins))
-    timeout_raw = os.getenv("MONGODB_CONNECT_TIMEOUT_MS", "3000")
-    try:
-        timeout_ms = max(500, int(timeout_raw))
-    except ValueError:
-        timeout_ms = 3000
 
     return Settings(
         app_name=os.getenv("APP_NAME", "FrostFlow AI"),
@@ -45,5 +56,21 @@ def get_settings() -> Settings:
         cors_origins=tuple(parsed_origins),
         mongodb_uri=os.getenv("MONGODB_URI", "mongodb://localhost:27017"),
         database_name=os.getenv("DATABASE_NAME", "frostflow_ai"),
-        mongodb_connect_timeout_ms=timeout_ms,
+        mongodb_connect_timeout_ms=_parse_int_env(
+            "MONGODB_CONNECT_TIMEOUT_MS", 3000, minimum=500
+        ),
+        forecast_horizon_days=_parse_int_env("FORECAST_HORIZON_DAYS", 7, minimum=1),
+        forecast_history_default_days=_parse_int_env(
+            "FORECAST_HISTORY_DEFAULT_DAYS", 30, minimum=7
+        ),
+        forecast_min_active_days=_parse_int_env(
+            "FORECAST_MIN_ACTIVE_DAYS", 3, minimum=1
+        ),
+        forecast_min_observations=_parse_int_env(
+            "FORECAST_MIN_OBSERVATIONS", 3, minimum=1
+        ),
+        forecast_min_ml_days=_parse_int_env("FORECAST_MIN_ML_DAYS", 14, minimum=10),
+        forecast_cache_ttl_seconds=_parse_int_env(
+            "FORECAST_CACHE_TTL_SECONDS", 60, minimum=0
+        ),
     )

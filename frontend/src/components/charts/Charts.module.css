@@ -119,6 +119,54 @@
   cursor: pointer;
 }
 
+.legendGroup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+}
+
+.legendSolid {
+  width: 14px;
+  height: 2px;
+  background-color: var(--color-accent);
+}
+
+.legendDashed {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed #0f172a;
+}
+
+.splitLine {
+  stroke: var(--color-border-strong);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+
+.forecastLine {
+  fill: none;
+  stroke: #0f172a;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.forecastPoint {
+  fill: var(--color-bg-surface);
+  stroke: #0f172a;
+  stroke-width: 2;
+}
+
 .barList {
   display: flex;
   flex-direction: column;

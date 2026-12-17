@@ -91,8 +91,26 @@ MongoDB (frostflow_ai)
 
 ---
 
-## 6. Planned Future Phases (Not Yet Implemented)
+## 6. Demand Forecasting Engine Architecture (Part 5)
 
-- **ML Demand Forecasting (Part 5)**: Time-series forecasting using Pandas, NumPy, and scikit-learn.
+- **Historical Aggregation (`backend/app/ml/aggregator.py`)**:
+  - Reads MongoDB `relief_requests` using existing fields (`id`, `category`, `quantity`, `status`, `created_at`).
+  - Includes `pending`, `approved`, and `fulfilled` requests; excludes `rejected`, soft-deleted (`deleted: true`), duplicate `id`s, and malformed dates/quantities.
+  - Builds a contiguous Pandas daily grid per `ReliefCategory`, explicitly including zero-demand days.
+- **Forecasting & Feature Engineering (`backend/app/ml/forecaster.py`)**:
+  - **Minimum Data Guard**: Configurable via `FORECAST_MIN_ACTIVE_DAYS` (default `3`), `FORECAST_MIN_OBSERVATIONS` (default `3`), and `FORECAST_MIN_ML_DAYS` (default `14`). Categories below minimum thresholds explicitly return `data_sufficiency: "insufficient_data"` and `reliability: "insufficient"`.
+  - **Causal Feature Engineering**: Builds `day_of_week`, `day_of_month`, `month`, `lag_1`, `lag_7`, `rolling_mean_7`, `rolling_std_7`, and `recent_trend_3d` strictly from past observations (`t - 7 .. t - 1`) with zero future leakage.
+  - **Chronological Validation & Model Selection**: Splits lagged feature rows chronologically (never randomly), compares scikit-learn `RandomForestRegressor` against a 7-day rolling-average baseline using out-of-sample MAE and RMSE, and selects ML only when `ml_mae <= baseline_mae`. Predictions are clamped `>= 0` and rounded cleanly.
+  - **Trend Detection**: Compares recent vs. prior trailing windows (`>= +15%` and `+5` units = `increasing`, `<= -15%` and `-5` units = `decreasing`, else `stable`); isolated records remain `insufficient_data`.
+- **Caching & Read-Only Inventory Comparison (`backend/app/services/analytics_service.py`)**:
+  - Caches computed forecasts in memory for `FORECAST_CACHE_TTL_SECONDS` (default `60s`), invalidates automatically on request/inventory mutations, and supports `?refresh=true`.
+  - Compares 7-day predicted demand against unreserved MongoDB `inventory` (`available_quantity - reserved_quantity`) without reserving or deducting stock.
+- **Isolated Demonstration Dataset (`backend/app/ml/demo_dataset.py`)**:
+  - Activated only when `?source=demo` is passed explicitly; never inserted into MongoDB.
+
+---
+
+## 7. Planned Future Phases (Not Yet Implemented)
+
 - **Intelligent Allocation (Part 6)**: Transactional multi-depot stock matching and automated stock reservation/deduction.
 - **AWS Deployment (Later Phases)**: AWS Lambda, Amazon API Gateway, Amazon DynamoDB / DocumentDB / S3, EventBridge, and SNS.

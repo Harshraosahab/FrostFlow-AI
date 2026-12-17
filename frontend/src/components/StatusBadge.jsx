@@ -15,6 +15,19 @@ const STATUS_VARIANTS = {
   in_stock: { label: "In Stock", tone: "success" },
   low_stock: { label: "Low Stock", tone: "warning" },
   out_of_stock: { label: "Out of Stock", tone: "error" },
+
+  increasing: { label: "Increasing", tone: "warning" },
+  decreasing: { label: "Decreasing", tone: "info" },
+  stable: { label: "Stable", tone: "success" },
+  insufficient_data: { label: "Insufficient Data", tone: "neutral" },
+
+  sufficient_ml: { label: "ML Validated", tone: "success" },
+  sufficient_baseline: { label: "Baseline Ready", tone: "info" },
+
+  high: { label: "High", tone: "success" },
+  medium: { label: "Medium", tone: "info" },
+  low: { label: "Low", tone: "warning" },
+  insufficient: { label: "Insufficient", tone: "neutral" },
 };
 
 export function StatusBadge({ status, labelOverride }) {

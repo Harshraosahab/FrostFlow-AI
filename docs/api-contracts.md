@@ -171,7 +171,24 @@ Classifies the message, validates required fields (accepting optional reviewed o
 
 ---
 
-## 7. Error-Handling Conventions
+## 7. Demand Analytics & Forecasting Endpoints (`/api/analytics`) — Part 5
+
+Query parameter `source` accepts `"live"` (default, reads MongoDB `relief_requests`) or `"demo"` (isolated 28-day in-memory demonstration dataset).
+
+### `GET /api/analytics/demand-history` (`200 OK` | `503`)
+Returns daily aggregated historical demand grouped by `ReliefCategory`, including zero-demand days.
+- **Query params**: `start_date` (`YYYY-MM-DD`), `end_date` (`YYYY-MM-DD`), `category`, `source` (`live | demo`).
+
+### `GET /api/analytics/forecast` (`200 OK` | `503`)
+Returns 7-day category demand forecasts, historical series, trend classification, chronological validation metrics (`ml_mae`, `ml_rmse`, `baseline_mae`, `baseline_rmse`), `data_sufficiency`, `reliability`, explanations, and read-only `inventory_comparison`.
+- **Query params**: `category`, `history_days` (7–180, default 30), `source` (`live | demo`), `refresh` (`bool`, default `false`).
+
+### `GET /api/analytics/forecast/summary` (`200 OK` | `503`)
+Returns executive forecast summary: `total_historical_demand`, `total_predicted_demand`, `increasing_demand_categories`, `decreasing_demand_categories`, `stable_demand_categories`, `insufficient_data_categories`, `highest_predicted_demand_categories`, `overall_reliability`, and `data_sufficiency_summary`.
+
+---
+
+## 8. Error-Handling Conventions
 
 All handled errors return `ErrorResponse`:
 
@@ -192,8 +209,7 @@ All handled errors return `ErrorResponse`:
 
 ---
 
-## 8. Planned Endpoints (Future Phases — Not Implemented)
+## 9. Planned Endpoints (Future Phases — Not Implemented)
 
-- `GET /api/forecasts` — ML winter relief demand forecasts (Part 5)
 - `POST /api/allocations/recommend` — Intelligent resource allocation engine (Part 6)
 - `GET /api/hotspots` — Regional demand hotspot summaries (Part 7+)
