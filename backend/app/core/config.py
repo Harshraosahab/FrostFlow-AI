@@ -42,6 +42,10 @@ class Settings:
     forecast_min_observations: int = 3
     forecast_min_ml_days: int = 14
     forecast_cache_ttl_seconds: int = 60
+    nominatim_base_url: str = "https://nominatim.openstreetmap.org"
+    nominatim_user_agent: str = "FrostFlowAI/0.7 (humanitarian-winter-relief-platform)"
+    geo_hotspot_min_requests: int = 2
+    geo_hotspot_score_threshold: float = 45.0
 
 
 @lru_cache
@@ -72,5 +76,18 @@ def get_settings() -> Settings:
         forecast_min_ml_days=_parse_int_env("FORECAST_MIN_ML_DAYS", 14, minimum=10),
         forecast_cache_ttl_seconds=_parse_int_env(
             "FORECAST_CACHE_TTL_SECONDS", 60, minimum=0
+        ),
+        nominatim_base_url=os.getenv(
+            "NOMINATIM_BASE_URL", "https://nominatim.openstreetmap.org"
+        ).rstrip("/"),
+        nominatim_user_agent=os.getenv(
+            "NOMINATIM_USER_AGENT",
+            "FrostFlowAI/0.7 (humanitarian-winter-relief-platform)",
+        ),
+        geo_hotspot_min_requests=_parse_int_env(
+            "GEO_HOTSPOT_MIN_REQUESTS", 2, minimum=2
+        ),
+        geo_hotspot_score_threshold=float(
+            os.getenv("GEO_HOTSPOT_SCORE_THRESHOLD", "45.0")
         ),
     )

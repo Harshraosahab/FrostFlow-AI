@@ -61,8 +61,10 @@ async def create_inventory_item(
         raise_database_exception(exc)
 
     from app.services.analytics_service import invalidate_forecast_cache
+    from app.services.geo_service import invalidate_geo_cache
 
     invalidate_forecast_cache()
+    invalidate_geo_cache()
     return _to_response(document)
 
 
@@ -176,8 +178,10 @@ async def update_inventory_item(
             error_code="inventory_not_found",
         )
     from app.services.analytics_service import invalidate_forecast_cache
+    from app.services.geo_service import invalidate_geo_cache
 
     invalidate_forecast_cache()
+    invalidate_geo_cache()
     return _to_response(updated)
 
 
@@ -197,6 +201,8 @@ async def delete_inventory_item(
             error_code="inventory_not_found",
         )
     from app.services.analytics_service import invalidate_forecast_cache
+    from app.services.geo_service import invalidate_geo_cache
 
     invalidate_forecast_cache()
+    invalidate_geo_cache()
     return DeleteResponse(deleted=True, id=inventory_id)

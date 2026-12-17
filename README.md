@@ -164,12 +164,13 @@ Invoke-RestMethod -Uri http://localhost:8000/api/health/db
 
 ## 8. Current Development Status
 
-**Parts 1–6 — Complete**
-- React + Vite 5-page operations dashboard connected to FastAPI + MongoDB for Relief Requests, Inventory, Overview metrics, Intelligent Resource Allocation, and Demand Analytics & Forecasting.
+**Parts 1–7 — Complete**
+- React + Vite 6-page operations dashboard connected to FastAPI + MongoDB for Overview metrics, Relief Requests, Inventory, Intelligent Resource Allocation, Demand Analytics & Forecasting, and Geographic Intelligence.
 - PyMongo `AsyncMongoClient` lifecycle management, collection indexes, stock invariant validation, and automated Pytest suite.
 - Hybrid rule- and weighted-lexicon NLP classifier (`POST /api/ai/classify` and idempotent `POST /api/ai/classify-and-create`) integrated with the **AI Relief Request Assistant** on the Relief Requests page.
 - Demand prediction engine (`GET /api/analytics/demand-history`, `/api/analytics/forecast`, `/api/analytics/forecast/summary`) using Pandas/NumPy/scikit-learn `RandomForestRegressor` with chronological train/test validation, rolling-average baseline fallback, explicit `insufficient_data` reporting, read-only inventory comparison, and an isolated 28-day demonstration dataset preview (`?source=demo`).
 - Intelligent Resource Allocation Engine (`POST /api/allocations/recommend`, atomic idempotent `POST /api/allocations/commit`, and `POST /api/allocations/{id}/release`) with deterministic scoring, concurrency-safe standalone MongoDB reservations, compensation recovery, and full UI lifecycle management.
+- Geographic Intelligence & Interactive Relief Map (`/geo`, `/api/geo/*`) using Leaflet + OpenStreetMap tiles, rate-limited cached Nominatim geocoding candidate review, deterministic hotspot scoring (`>= 2` requests), defensible location-matched supply shortages, and explicit isolation of unlocated requests for manual or geocoded coordinate verification.
 
-**Upcoming Phases (Parts 7–10) — Planned (Not Yet Implemented)**
-- Interactive hotspot maps, notification services, NGO operations extensions, and AWS deployment.
+**Upcoming Phases (Parts 8–10) — Planned (Not Yet Implemented)**
+- Notification services, NGO operations extensions, and AWS deployment.

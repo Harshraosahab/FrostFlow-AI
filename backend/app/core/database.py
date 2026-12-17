@@ -70,6 +70,8 @@ class DatabaseManager:
         await requests_col.create_index([("status", ASCENDING)])
         await requests_col.create_index([("priority", ASCENDING)])
         await requests_col.create_index([("category", ASCENDING)])
+        await requests_col.create_index([("normalized_location", ASCENDING)])
+        await requests_col.create_index([("location_verified", ASCENDING)])
         await requests_col.create_index(
             [("idempotency_key", ASCENDING)],
             unique=True,

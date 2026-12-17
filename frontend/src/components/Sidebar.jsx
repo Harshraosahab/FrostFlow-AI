@@ -6,6 +6,7 @@ import {
   AnalyticsIcon,
   CloseIcon,
   InventoryIcon,
+  MapPinIcon,
   OverviewIcon,
   RequestsIcon,
   UserIcon,
@@ -18,6 +19,7 @@ const NAV_ITEMS = [
   { to: "/inventory", label: "Inventory", icon: InventoryIcon },
   { to: "/allocation", label: "Resource Allocation", icon: AllocationIcon },
   { to: "/analytics", label: "Demand Analytics", icon: AnalyticsIcon },
+  { to: "/geo", label: "Geographic Intelligence", icon: MapPinIcon },
 ];
 
 export function Sidebar({ isMobileOpen, onCloseMobile }) {

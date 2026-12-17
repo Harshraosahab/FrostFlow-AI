@@ -128,6 +128,24 @@ MongoDB (frostflow_ai)
 
 ---
 
-## 8. Planned Future Phases (Not Yet Implemented)
+## 8. Geographic Intelligence & Relief Map Architecture (Part 7)
 
-- **AWS Deployment (Later Phases)**: AWS Lambda, Amazon API Gateway, Amazon DynamoDB / DocumentDB / S3, EventBridge, and SNS.
+- **Geographic Data Model (`backend/app/schemas/relief_request.py`)**:
+  - Extends `relief_requests` with optional spatial and provenance fields: `location_text` (preserving exact user input), `normalized_location` (lowercase grouping key indexed in MongoDB), `latitude`, `longitude`, `location_source` (`manual_verified | geocoding_provider | imported_verified | not_geocoded`), `location_precision` (`exact | locality | city | district | unknown`), `location_verified` (indexed boolean), and `geocoded_at`.
+  - Coordinates are strictly optional; invalid/non-finite/unpaired coordinates are rejected (`422`), and unlocated requests are never assigned fabricated points.
+- **Rate-Limited Geocoding Service (`backend/app/services/geocoding_service.py`)**:
+  - Queries OpenStreetMap Nominatim (`https://nominatim.openstreetmap.org/search`) with an identifying `User-Agent`, enforcing `>= 1.05s` between outbound calls and caching lookup outcomes (`resolved`, `ambiguous`, `not_found`, `provider_unavailable`) in memory.
+  - Multiple matches are always surfaced as `ambiguous: true` for human review rather than silently assigned.
+- **Geographic Analytics, Hotspots & Shortages (`backend/app/services/geo_service.py`)**:
+  - **Regional Demand**: Aggregates matching requests by `normalized_location`, computing priority breakdowns, dominant categories, demand trend (`detect_demand_trend`), and coordinate status with 30-second TTL caching invalidated automatically on request, inventory, or allocation changes.
+  - **Deterministic Hotspot Scoring (`0–100`)**: `volume_score (0–30) + quantity_score (0–25) + severity_score (0–35) + growth_score (0–10)`. Areas with fewer than `GEO_HOTSPOT_MIN_REQUESTS` (default `2`) are never labeled hotspots.
+  - **Defensible Shortage Comparison**: Compares regional demand only against inventory items whose `location` explicitly matches the request's `normalized_location`; locations without matching warehouse records honestly report `supply_info_unavailable`.
+  - **Map Payload Split**: `/api/geo/map-data` includes only finite valid coordinate groups in `markers` and isolates all requests lacking coordinates in `unlocated_requests`.
+- **Frontend Relief Map (`frontend/src/components/ReliefMap.jsx` & `GeographicIntelligencePage.jsx`)**:
+  - Renders interactive Leaflet + OpenStreetMap markers (priority-colored, hotspot dashed outer rings, tooltips/popups, responsive bounds), location detail breakdown, searchable regional table, and interactive geocoding/manual coordinate verification workflow.
+
+---
+
+## 9. Planned Future Phases (Not Yet Implemented)
+
+- **NGO Operations Extensions, Notifications & AWS Deployment (Parts 8–10)**: AWS Lambda, Amazon API Gateway, Amazon DynamoDB / DocumentDB / S3, EventBridge, and SNS.

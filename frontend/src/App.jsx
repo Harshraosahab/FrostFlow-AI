@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { useBackendHealth } from "./hooks/useBackendHealth";
 import { DashboardLayout } from "./layouts/DashboardLayout";
 import { DemandAnalyticsPage } from "./pages/DemandAnalyticsPage";
+import { GeographicIntelligencePage } from "./pages/GeographicIntelligencePage";
 import { InventoryPage } from "./pages/InventoryPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -17,6 +18,10 @@ const ROUTE_META = {
     breadcrumb: "Resource Allocation",
   },
   "/analytics": { title: "Demand Analytics", breadcrumb: "Demand Analytics" },
+  "/geo": {
+    title: "Geographic Intelligence",
+    breadcrumb: "Geographic Intelligence",
+  },
 };
 
 function AppRoutes() {
@@ -42,6 +47,7 @@ function AppRoutes() {
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/allocation" element={<ResourceAllocationPage />} />
         <Route path="/analytics" element={<DemandAnalyticsPage />} />
+        <Route path="/geo" element={<GeographicIntelligencePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </DashboardLayout>

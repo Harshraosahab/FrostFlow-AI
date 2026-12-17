@@ -451,8 +451,10 @@ async def commit_allocation(
         raise_database_exception(exc)
 
     from app.services.analytics_service import invalidate_forecast_cache
+    from app.services.geo_service import invalidate_geo_cache
 
     invalidate_forecast_cache()
+    invalidate_geo_cache()
 
     available = int(updated_inventory["available_quantity"])
     reserved = int(updated_inventory["reserved_quantity"])
@@ -582,8 +584,10 @@ async def release_allocation(
         raise_database_exception(exc)
 
     from app.services.analytics_service import invalidate_forecast_cache
+    from app.services.geo_service import invalidate_geo_cache
 
     invalidate_forecast_cache()
+    invalidate_geo_cache()
 
     available = int(updated_inventory["available_quantity"])
     reserved = int(updated_inventory["reserved_quantity"])

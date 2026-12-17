@@ -195,7 +195,21 @@ Returns executive forecast summary: `total_historical_demand`, `total_predicted_
 
 ---
 
-## 8. Error-Handling Conventions
+## 8. Geographic Intelligence & Relief Map Endpoints (`/api/geo`) — Part 7
+
+All five `GET` endpoints support optional query filters: `start_date` (`YYYY-MM-DD`), `end_date` (`YYYY-MM-DD`), `priority`, `category`, `location` (case-insensitive substring), and `status`.
+
+- **`GET /api/geo/overview`** (`200 OK` | `400` | `503`): Returns `total_matching_requests`, `located_requests_count`, `unlocated_requests_count`, `awaiting_verification_count`, `hotspot_count`, `critical_located_count`, and `shortage_locations_count`.
+- **`GET /api/geo/locations`** (`200 OK` | `400` | `503`): Aggregates demand by `normalized_location`, priority counts, category breakdown, trend, hotspot score, and coordinate status (`limit`, `offset` pagination supported).
+- **`GET /api/geo/hotspots`** (`200 OK` | `400` | `503`): Returns deterministic 100-point hotspot scores (`volume_score`, `quantity_score`, `severity_score`, `growth_score`), boolean `is_hotspot` (requiring `>= 2` requests and score `>= 45.0`), and human-readable explanations.
+- **`GET /api/geo/shortages`** (`200 OK` | `400` | `503`): Compares regional demand strictly against explicitly located inventory (`sufficient | potential_shortage | supply_info_unavailable`).
+- **`GET /api/geo/map-data`** (`200 OK` | `400` | `503`): Returns plottable `markers` (finite valid coordinates only) separately from `unlocated_requests`.
+- **`POST /api/geo/geocode`** (`200 OK`): Accepts `{"location_query": "..."}`. Queries OpenStreetMap Nominatim with caching (`cached: true/false`) and rate limiting (`status: resolved | ambiguous | not_found | provider_unavailable`). Does not modify MongoDB.
+- **`PATCH /api/geo/requests/{request_id}/location`** (`200 OK` | `404` | `422` | `503`): Saves reviewed coordinates (`latitude`, `longitude`, `location_precision`, `location_source`, `location_verified`) while preserving original `location_text`.
+
+---
+
+## 9. Error-Handling Conventions
 
 All handled errors return `ErrorResponse`:
 
@@ -216,7 +230,6 @@ All handled errors return `ErrorResponse`:
 
 ---
 
-## 9. Planned Endpoints (Future Phases — Not Implemented)
+## 10. Planned Endpoints (Future Phases — Not Implemented)
 
-- `POST /api/allocations/recommend` — Intelligent resource allocation engine (Part 6)
-- `GET /api/hotspots` — Regional demand hotspot summaries (Part 7+)
+- Notification, reporting, and AWS event-driven endpoints (Parts 8–10)

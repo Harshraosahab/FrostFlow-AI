@@ -12,6 +12,8 @@ from app.core.database import RELIEF_REQUESTS_COLLECTION
 from app.core.exceptions import AppException
 from app.schemas.common import DeleteResponse
 from app.schemas.relief_request import (
+    LocationPrecision,
+    LocationSource,
     ReliefCategory,
     ReliefPriority,
     ReliefRequestCreate,
@@ -19,6 +21,7 @@ from app.schemas.relief_request import (
     ReliefRequestResponse,
     ReliefRequestUpdate,
     ReliefStatus,
+    normalize_location_text,
 )
 from app.services.db_helpers import (
     clean_document,
@@ -28,8 +31,22 @@ from app.services.db_helpers import (
 )
 
 
+def _invalidate_caches() -> None:
+    from app.services.analytics_service import invalidate_forecast_cache
+    from app.services.geo_service import invalidate_geo_cache
+
+    invalidate_forecast_cache()
+    invalidate_geo_cache()
+
+
 def _to_response(document: dict[str, Any]) -> ReliefRequestResponse:
-    return ReliefRequestResponse(**clean_document(document))
+    cleaned = clean_document(document)
+    location_value = cleaned.get("location", "")
+    if not cleaned.get("location_text") and location_value:
+        cleaned["location_text"] = location_value
+    if not cleaned.get("normalized_location") and location_value:
+        cleaned["normalized_location"] = normalize_location_text(location_value)
+    return ReliefRequestResponse(**cleaned)
 
 
 async def create_relief_request(
@@ -59,10 +76,48 @@ async def create_relief_request_idempotent(
             raise_database_exception(exc)
 
     now = utc_now()
+    has_coords = payload.latitude is not None and payload.longitude is not None
+    if has_coords:
+        resolved_source = (
+            payload.location_source.value
+            if payload.location_source is not None
+            else LocationSource.MANUAL_VERIFIED.value
+        )
+        resolved_precision = (
+            payload.location_precision.value
+            if payload.location_precision is not None
+            else LocationPrecision.EXACT.value
+        )
+        if payload.location_verified is not None:
+            resolved_verified = payload.location_verified
+        else:
+            resolved_verified = resolved_source in (
+                LocationSource.MANUAL_VERIFIED.value,
+                LocationSource.IMPORTED_VERIFIED.value,
+            )
+        resolved_geocoded_at = (
+            now
+            if resolved_source == LocationSource.GEOCODING_PROVIDER.value
+            else None
+        )
+    else:
+        resolved_source = LocationSource.NOT_GEOCODED.value
+        resolved_precision = LocationPrecision.UNKNOWN.value
+        resolved_verified = False
+        resolved_geocoded_at = None
+
     document: dict[str, Any] = {
         "id": str(uuid.uuid4()),
         "requester_name": payload.requester_name,
         "location": payload.location,
+        "location_text": payload.location,
+        "normalized_location": normalize_location_text(payload.location),
+        "latitude": payload.latitude,
+        "longitude": payload.longitude,
+        "location_source": resolved_source,
+        "location_precision": resolved_precision,
+        "location_verified": resolved_verified,
+        "geocoded_at": resolved_geocoded_at,
         "category": payload.category.value,
         "quantity": payload.quantity,
         "unit": payload.unit,
@@ -88,9 +143,7 @@ async def create_relief_request_idempotent(
     except PyMongoError as exc:
         raise_database_exception(exc)
 
-    from app.services.analytics_service import invalidate_forecast_cache
-
-    invalidate_forecast_cache()
+    _invalidate_caches()
     return _to_response(document), False
 
 
@@ -174,6 +227,36 @@ async def update_relief_request(
         else:
             updates[field_name] = field_value
 
+    if "location" in updates and updates["location"] is not None:
+        new_norm = normalize_location_text(updates["location"])
+        updates["location_text"] = updates["location"]
+        updates["normalized_location"] = new_norm
+        if "latitude" not in updates:
+            try:
+                existing_doc = await db[RELIEF_REQUESTS_COLLECTION].find_one(
+                    {"id": request_id},
+                    {"_id": 0, "location": 1, "normalized_location": 1},
+                )
+            except PyMongoError as exc:
+                raise_database_exception(exc)
+            if existing_doc is not None:
+                prev_norm = existing_doc.get("normalized_location") or normalize_location_text(
+                    existing_doc.get("location", "")
+                )
+                if prev_norm != new_norm:
+                    updates["latitude"] = None
+                    updates["longitude"] = None
+                    updates["location_source"] = LocationSource.NOT_GEOCODED.value
+                    updates["location_precision"] = LocationPrecision.UNKNOWN.value
+                    updates["location_verified"] = False
+                    updates["geocoded_at"] = None
+
+    if "latitude" in updates and updates["latitude"] is None:
+        updates["location_source"] = LocationSource.NOT_GEOCODED.value
+        updates["location_precision"] = LocationPrecision.UNKNOWN.value
+        updates["location_verified"] = False
+        updates["geocoded_at"] = None
+
     updates["updated_at"] = utc_now()
 
     try:
@@ -192,9 +275,7 @@ async def update_relief_request(
             status_code=status.HTTP_404_NOT_FOUND,
             error_code="request_not_found",
         )
-    from app.services.analytics_service import invalidate_forecast_cache
-
-    invalidate_forecast_cache()
+    _invalidate_caches()
     return _to_response(updated)
 
 
@@ -213,7 +294,5 @@ async def delete_relief_request(
             status_code=status.HTTP_404_NOT_FOUND,
             error_code="request_not_found",
         )
-    from app.services.analytics_service import invalidate_forecast_cache
-
-    invalidate_forecast_cache()
+    _invalidate_caches()
     return DeleteResponse(deleted=True, id=request_id)

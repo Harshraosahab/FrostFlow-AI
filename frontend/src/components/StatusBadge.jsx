@@ -38,6 +38,13 @@ const STATUS_VARIANTS = {
   medium: { label: "Medium", tone: "info" },
   low: { label: "Low", tone: "warning" },
   insufficient: { label: "Insufficient", tone: "neutral" },
+
+  verified: { label: "Verified", tone: "success" },
+  unverified: { label: "Unverified", tone: "warning" },
+  hotspot: { label: "Hotspot", tone: "error" },
+  potential_shortage: { label: "Potential Shortage", tone: "error" },
+  sufficient: { label: "Sufficient", tone: "success" },
+  supply_info_unavailable: { label: "Supply Unavailable", tone: "neutral" },
 };
 
 export function StatusBadge({ status, labelOverride }) {
