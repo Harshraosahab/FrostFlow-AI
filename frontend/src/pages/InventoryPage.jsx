@@ -1,133 +1,209 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
-import { DemoNotice } from "../components/DemoNotice";
+import { ErrorState } from "../components/ErrorState";
 import { FilterDropdown } from "../components/FilterDropdown";
 import { FormField } from "../components/FormField";
 import { PlusIcon } from "../components/Icons";
+import { LoadingState } from "../components/LoadingState";
 import { MetricCard } from "../components/MetricCard";
 import { Modal } from "../components/Modal";
 import { SearchBar } from "../components/SearchBar";
 import { StatusBadge } from "../components/StatusBadge";
-import { useDemoOperations } from "../context/DemoOperationsContext";
-import { RELIEF_CATEGORIES } from "../data/demoData";
+import {
+  CATEGORY_OPTIONS,
+  formatCategory,
+  formatDateTime,
+} from "../data/constants";
+import {
+  createInventoryItem,
+  deleteInventoryItem,
+  fetchInventory,
+  updateInventoryItem,
+} from "../services/inventoryService";
 import workspace from "../styles/Workspace.module.css";
 
-const STOCK_STATUS_OPTIONS = ["Healthy", "Low Stock", "Critical"];
+const PAGE_SIZE = 10;
 
 const INITIAL_FORM = {
-  supplyName: "",
-  category: "Blankets",
-  availableQuantity: "",
-  reservedQuantity: "0",
+  item_name: "",
+  category: "blankets",
+  available_quantity: "",
+  reserved_quantity: "0",
   unit: "units",
-  warehouse: "",
+  location: "",
 };
 
 function validateInventoryForm(form) {
   const errors = {};
-  if (!form.supplyName.trim()) {
-    errors.supplyName = "Supply name is required.";
+  if (!form.item_name.trim() || form.item_name.trim().length < 2) {
+    errors.item_name = "Supply name must be at least 2 characters.";
   }
-  const available = Number(form.availableQuantity);
+  const available = Number(form.available_quantity);
   if (
-    form.availableQuantity === "" ||
+    form.available_quantity === "" ||
     !Number.isInteger(available) ||
     available < 0
   ) {
-    errors.availableQuantity = "Enter a non-negative whole number.";
+    errors.available_quantity = "Enter a non-negative whole number.";
   }
-  const reserved = Number(form.reservedQuantity || 0);
+  const reserved = Number(form.reserved_quantity === "" ? 0 : form.reserved_quantity);
   if (!Number.isInteger(reserved) || reserved < 0) {
-    errors.reservedQuantity = "Enter a non-negative whole number.";
+    errors.reserved_quantity = "Enter a non-negative whole number.";
+  } else if (Number.isInteger(available) && reserved > available) {
+    errors.reserved_quantity = "Reserved quantity cannot exceed physical available quantity.";
   }
   if (!form.unit.trim()) {
     errors.unit = "Unit is required (e.g., units, kits, sets).";
   }
-  if (!form.warehouse.trim()) {
-    errors.warehouse = "Warehouse or depot name is required.";
+  if (!form.location.trim() || form.location.trim().length < 2) {
+    errors.location = "Location or depot name is required.";
   }
   return errors;
 }
 
 export function InventoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { inventory, addDemoInventoryItem } = useDemoOperations();
+
+  const [inventory, setInventory] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
 
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [locationFilter, setLocationFilter] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
   const [formState, setFormState] = useState(INITIAL_FORM);
   const [formErrors, setFormErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [deletingItem, setDeletingItem] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const [successMessage, setSuccessMessage] = useState("");
 
   useEffect(() => {
     const paramQuery = searchParams.get("q");
     if (paramQuery !== null && paramQuery !== searchQuery) {
       setSearchQuery(paramQuery);
+      setCurrentPage(1);
     }
   }, [searchParams]);
 
+  const loadInventory = useCallback(
+    async (signal) => {
+      setIsLoading(true);
+      setLoadError(null);
+      try {
+        const payload = await fetchInventory(
+          {
+            search: searchQuery.trim() || undefined,
+            category: categoryFilter,
+            location: locationFilter.trim() || undefined,
+            limit: PAGE_SIZE,
+            offset: (currentPage - 1) * PAGE_SIZE,
+          },
+          { signal }
+        );
+        setInventory(payload.items || []);
+        setTotal(payload.total ?? 0);
+      } catch (error) {
+        if (error.code === "request_aborted") {
+          return;
+        }
+        setLoadError(error.message || "Unable to load inventory records.");
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [searchQuery, categoryFilter, locationFilter, currentPage]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadInventory(controller.signal);
+    return () => controller.abort();
+  }, [loadInventory]);
+
   const metrics = useMemo(() => {
-    const totalSkus = inventory.length;
-    const totalAvailable = inventory.reduce(
-      (sum, item) => sum + item.availableQuantity,
+    const physicalUnits = inventory.reduce(
+      (sum, item) => sum + item.available_quantity,
       0
     );
-    const totalReserved = inventory.reduce(
-      (sum, item) => sum + item.reservedQuantity,
+    const reservedUnits = inventory.reduce(
+      (sum, item) => sum + item.reserved_quantity,
+      0
+    );
+    const unreservedUnits = inventory.reduce(
+      (sum, item) => sum + (item.unreserved_quantity ?? 0),
       0
     );
     const alertCount = inventory.filter(
       (item) =>
-        item.stockStatus === "Low Stock" || item.stockStatus === "Critical"
+        item.stock_status === "low_stock" || item.stock_status === "out_of_stock"
     ).length;
-    return { totalSkus, totalAvailable, totalReserved, alertCount };
-  }, [inventory]);
+    return {
+      totalSkus: total,
+      physicalUnits,
+      reservedUnits,
+      unreservedUnits,
+      alertCount,
+    };
+  }, [inventory, total]);
 
-  const filteredInventory = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return inventory.filter((item) => {
-      const matchesQuery =
-        !query ||
-        item.supplyName.toLowerCase().includes(query) ||
-        item.warehouse.toLowerCase().includes(query) ||
-        item.id.toLowerCase().includes(query);
-
-      const matchesCategory =
-        categoryFilter === "ALL" || item.category === categoryFilter;
-      const matchesStatus =
-        statusFilter === "ALL" || item.stockStatus === statusFilter;
-
-      return matchesQuery && matchesCategory && matchesStatus;
-    });
-  }, [inventory, searchQuery, categoryFilter, statusFilter]);
-
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
     categoryFilter !== "ALL" ||
-    statusFilter !== "ALL";
+    Boolean(locationFilter.trim());
 
   const resetFilters = () => {
     setSearchQuery("");
     setCategoryFilter("ALL");
-    setStatusFilter("ALL");
+    setLocationFilter("");
+    setCurrentPage(1);
     if (searchParams.has("q")) {
       setSearchParams({});
     }
   };
 
-  const openModal = () => {
+  const openCreateModal = () => {
+    setEditingItem(null);
     setFormState(INITIAL_FORM);
     setFormErrors({});
+    setSubmitError("");
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (row) => {
+    setEditingItem(row);
+    setFormState({
+      item_name: row.item_name,
+      category: row.category,
+      available_quantity: String(row.available_quantity),
+      reserved_quantity: String(row.reserved_quantity),
+      unit: row.unit,
+      location: row.location,
+    });
+    setFormErrors({});
+    setSubmitError("");
     setIsModalOpen(true);
   };
 
   const closeModal = () => {
+    if (isSubmitting) {
+      return;
+    }
     setIsModalOpen(false);
+    setEditingItem(null);
     setFormErrors({});
+    setSubmitError("");
   };
 
   const updateField = (field, value) => {
@@ -141,7 +217,7 @@ export function InventoryPage() {
     }
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const errors = validateInventoryForm(formState);
     if (Object.keys(errors).length > 0) {
@@ -149,53 +225,149 @@ export function InventoryPage() {
       return;
     }
 
-    const created = addDemoInventoryItem(formState);
-    setSuccessMessage(
-      `Temporary demonstration inventory item "${created.supplyName}" (${created.id}) added to session memory. Real stock persistence will be added in later backend phases.`
-    );
-    closeModal();
+    setIsSubmitting(true);
+    setSubmitError("");
+
+    const payload = {
+      item_name: formState.item_name.trim(),
+      category: formState.category,
+      available_quantity: Number(formState.available_quantity),
+      reserved_quantity: Number(formState.reserved_quantity || 0),
+      unit: formState.unit.trim(),
+      location: formState.location.trim(),
+    };
+
+    try {
+      if (editingItem) {
+        const updated = await updateInventoryItem(editingItem.id, payload);
+        setSuccessMessage(
+          `Updated "${updated.item_name}" (${updated.unreserved_quantity} ${updated.unit} unreserved) in MongoDB.`
+        );
+      } else {
+        const created = await createInventoryItem(payload);
+        setSuccessMessage(
+          `Added "${created.item_name}" at ${created.location} to MongoDB inventory.`
+        );
+        setCurrentPage(1);
+      }
+      setIsModalOpen(false);
+      setEditingItem(null);
+      await loadInventory();
+    } catch (error) {
+      setSubmitError(error.message || "Failed to save inventory item.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingItem) {
+      return;
+    }
+    setIsDeleting(true);
+    setDeleteError("");
+    try {
+      await deleteInventoryItem(deletingItem.id);
+      setSuccessMessage(
+        `Deleted "${deletingItem.item_name}" from MongoDB inventory.`
+      );
+      setDeletingItem(null);
+      if (inventory.length === 1 && currentPage > 1) {
+        setCurrentPage((p) => p - 1);
+      } else {
+        await loadInventory();
+      }
+    } catch (error) {
+      setDeleteError(error.message || "Failed to delete inventory item.");
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const columns = [
     {
-      key: "supplyName",
+      key: "item_name",
       header: "Supply Name",
       render: (row) => (
         <div>
-          <div style={{ fontWeight: 600 }}>{row.supplyName}</div>
+          <div style={{ fontWeight: 600 }}>{row.item_name}</div>
           <div style={{ fontSize: "12px", color: "var(--color-text-muted)" }}>
-            {row.warehouse}
+            {row.location}
           </div>
         </div>
       ),
     },
-    { key: "category", header: "Category" },
     {
-      key: "availableQuantity",
-      header: "Available Qty",
+      key: "category",
+      header: "Category",
+      render: (row) => formatCategory(row.category),
+    },
+    {
+      key: "available_quantity",
+      header: "Physical Stock",
       align: "right",
       render: (row) => (
         <span className={workspace.numeric}>
-          {row.availableQuantity.toLocaleString()}
+          {row.available_quantity.toLocaleString()}
         </span>
       ),
     },
     {
-      key: "reservedQuantity",
-      header: "Reserved Qty",
+      key: "reserved_quantity",
+      header: "Reserved",
       align: "right",
       render: (row) => (
         <span className={workspace.numeric}>
-          {row.reservedQuantity.toLocaleString()}
+          {row.reserved_quantity.toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: "unreserved_quantity",
+      header: "Unreserved",
+      align: "right",
+      render: (row) => (
+        <span className={workspace.numeric} style={{ fontWeight: 600 }}>
+          {(row.unreserved_quantity ?? 0).toLocaleString()}
         </span>
       ),
     },
     { key: "unit", header: "Unit" },
-    { key: "lastUpdated", header: "Last Updated" },
     {
-      key: "stockStatus",
+      key: "updated_at",
+      header: "Last Updated",
+      render: (row) => formatDateTime(row.updated_at),
+    },
+    {
+      key: "stock_status",
       header: "Stock Status",
-      render: (row) => <StatusBadge status={row.stockStatus} />,
+      render: (row) => <StatusBadge status={row.stock_status} />,
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (row) => (
+        <div className={workspace.rowActions}>
+          <button
+            type="button"
+            onClick={() => openEditModal(row)}
+            className={workspace.tableActionButton}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteError("");
+              setDeletingItem(row);
+            }}
+            className={workspace.tableDangerButton}
+          >
+            Delete
+          </button>
+        </div>
+      ),
     },
   ];
 
@@ -205,25 +377,20 @@ export function InventoryPage() {
         <div>
           <h2 className={workspace.heading}>Inventory</h2>
           <p className={workspace.subheading}>
-            Inspect warehouse relief stock levels across winter distribution
-            depots.
+            Manage physical relief stock, reserved allocations, and unreserved
+            availability in MongoDB.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={openModal}
+          onClick={openCreateModal}
           className={workspace.primaryButton}
         >
           <PlusIcon size={15} />
           <span>Add Inventory</span>
         </button>
       </div>
-
-      <DemoNotice
-        title="Sample Inventory Workspace"
-        message="All inventory rows and stock counts are demonstration records. Real-time stock deductions and backend database synchronization are not implemented in Part 2."
-      />
 
       {successMessage ? (
         <div className={workspace.successBanner} role="status">
@@ -242,50 +409,62 @@ export function InventoryPage() {
         <MetricCard
           label="Tracked Supply Lines"
           value={metrics.totalSkus}
-          caption="Demonstration depot catalog"
+          caption="Total items in MongoDB"
+          tag="Live DB"
         />
         <MetricCard
-          label="Available Units"
-          value={metrics.totalAvailable.toLocaleString()}
-          caption="Unallocated sample stock"
+          label="Unreserved Stock"
+          value={metrics.unreservedUnits.toLocaleString()}
+          caption="Physical minus reserved units"
+          tag="Live DB"
         />
         <MetricCard
-          label="Reserved Units"
-          value={metrics.totalReserved.toLocaleString()}
-          caption="Earmarked in sample queue"
+          label="Reserved Stock"
+          value={metrics.reservedUnits.toLocaleString()}
+          caption="Earmarked units on visible page"
+          tag="Live DB"
         />
         <MetricCard
-          label="Stock Alerts"
+          label="Low / Out of Stock"
           value={metrics.alertCount}
-          caption="Low Stock or Critical items"
+          caption="Items needing replenishment"
+          tag="Live DB"
         />
       </section>
 
       <section className={workspace.filterPanel} aria-label="Inventory filters">
         <SearchBar
           id="inventory-search"
-          label="Search supply or depot"
+          label="Search item name"
           value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search Thermal Wool Blankets or Jammu..."
+          onChange={(val) => {
+            setSearchQuery(val);
+            setCurrentPage(1);
+          }}
+          placeholder="Search Thermal Blankets, Medical Kits..."
+        />
+
+        <SearchBar
+          id="inventory-location-filter"
+          label="Filter by location"
+          value={locationFilter}
+          onChange={(val) => {
+            setLocationFilter(val);
+            setCurrentPage(1);
+          }}
+          placeholder="e.g., Chandigarh, Jammu..."
         />
 
         <FilterDropdown
           id="inventory-category"
           label="Category"
           value={categoryFilter}
-          onChange={setCategoryFilter}
-          options={RELIEF_CATEGORIES}
+          onChange={(val) => {
+            setCategoryFilter(val);
+            setCurrentPage(1);
+          }}
+          options={CATEGORY_OPTIONS}
           allLabel="All categories"
-        />
-
-        <FilterDropdown
-          id="inventory-status"
-          label="Stock Status"
-          value={statusFilter}
-          onChange={setStatusFilter}
-          options={STOCK_STATUS_OPTIONS}
-          allLabel="All statuses"
         />
 
         {hasActiveFilters ? (
@@ -299,41 +478,108 @@ export function InventoryPage() {
         ) : null}
       </section>
 
-      <DataTable
-        columns={columns}
-        rows={filteredInventory}
-        emptyTitle="No inventory items match your filters"
-        emptyDescription="Adjust the search query, category, or stock status filter."
-        emptyActionLabel={hasActiveFilters ? "Reset filters" : undefined}
-        onEmptyAction={hasActiveFilters ? resetFilters : undefined}
-      />
+      {isLoading ? (
+        <LoadingState message="Loading inventory from MongoDB..." />
+      ) : loadError ? (
+        <ErrorState
+          title="Unable to Load Inventory"
+          message={loadError}
+          actionLabel="Retry"
+          onRetry={() => loadInventory()}
+        />
+      ) : (
+        <>
+          <DataTable
+            columns={columns}
+            rows={inventory}
+            emptyTitle={
+              hasActiveFilters
+                ? "No inventory items match your filters"
+                : "No inventory records in database"
+            }
+            emptyDescription={
+              hasActiveFilters
+                ? "Adjust the search query, location, or category filter."
+                : "Click Add Inventory to register your first supply depot item."
+            }
+            emptyActionLabel={
+              hasActiveFilters ? "Reset filters" : "Add Inventory"
+            }
+            onEmptyAction={hasActiveFilters ? resetFilters : openCreateModal}
+          />
+
+          {total > 0 ? (
+            <div className={workspace.pagination}>
+              <span>
+                Showing {(currentPage - 1) * PAGE_SIZE + 1}–
+                {Math.min(currentPage * PAGE_SIZE, total)} of {total} items
+              </span>
+              <div className={workspace.paginationButtons}>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage <= 1}
+                  className={workspace.secondaryButton}
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(totalPages, p + 1))
+                  }
+                  disabled={currentPage >= totalPages}
+                  className={workspace.secondaryButton}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
 
       <Modal
         isOpen={isModalOpen}
         onClose={closeModal}
-        title="Add Inventory Item (Demo)"
-        description="Adds a temporary demonstration supply record in browser session memory only."
+        title={editingItem ? "Edit Inventory Item" : "Add Inventory Item"}
+        description="Physical stock (available_quantity) must always be greater than or equal to reserved_quantity."
         footer={
           <>
             <button
               type="button"
               onClick={closeModal}
+              disabled={isSubmitting}
               className={workspace.secondaryButton}
             >
               Cancel
             </button>
             <button
               type="submit"
-              form="add-inventory-form"
+              form="inventory-form"
+              disabled={isSubmitting}
               className={workspace.primaryButton}
             >
-              Add Sample Supply
+              {isSubmitting
+                ? "Saving..."
+                : editingItem
+                ? "Save Changes"
+                : "Add Inventory Item"}
             </button>
           </>
         }
       >
+        {submitError ? (
+          <div className={workspace.formErrorBanner} role="alert">
+            {submitError}
+          </div>
+        ) : null}
+
         <form
-          id="add-inventory-form"
+          id="inventory-form"
           onSubmit={handleSubmit}
           className={workspace.formGrid}
           noValidate
@@ -342,15 +588,15 @@ export function InventoryPage() {
             id="inv-name"
             label="Supply name"
             required
-            error={formErrors.supplyName}
+            error={formErrors.item_name}
           >
             <input
               id="inv-name"
               type="text"
-              value={formState.supplyName}
-              onChange={(e) => updateField("supplyName", e.target.value)}
-              placeholder="e.g., Insulated Sleeping Bags"
-              aria-invalid={Boolean(formErrors.supplyName)}
+              value={formState.item_name}
+              onChange={(e) => updateField("item_name", e.target.value)}
+              placeholder="e.g., Thermal Wool Blankets"
+              aria-invalid={Boolean(formErrors.item_name)}
             />
           </FormField>
 
@@ -366,9 +612,9 @@ export function InventoryPage() {
                 value={formState.category}
                 onChange={(e) => updateField("category", e.target.value)}
               >
-                {RELIEF_CATEGORIES.map((category) => (
-                  <option key={category} value={category}>
-                    {category}
+                {CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
@@ -394,55 +640,94 @@ export function InventoryPage() {
           <div className={workspace.formRow}>
             <FormField
               id="inv-available"
-              label="Available quantity"
+              label="Physical available quantity"
               required
-              error={formErrors.availableQuantity}
+              error={formErrors.available_quantity}
             >
               <input
                 id="inv-available"
                 type="number"
                 min="0"
                 step="1"
-                value={formState.availableQuantity}
-                onChange={(e) => updateField("availableQuantity", e.target.value)}
-                placeholder="e.g., 400"
-                aria-invalid={Boolean(formErrors.availableQuantity)}
+                value={formState.available_quantity}
+                onChange={(e) => updateField("available_quantity", e.target.value)}
+                placeholder="e.g., 500"
+                aria-invalid={Boolean(formErrors.available_quantity)}
               />
             </FormField>
 
             <FormField
               id="inv-reserved"
               label="Reserved quantity"
-              error={formErrors.reservedQuantity}
+              error={formErrors.reserved_quantity}
             >
               <input
                 id="inv-reserved"
                 type="number"
                 min="0"
                 step="1"
-                value={formState.reservedQuantity}
-                onChange={(e) => updateField("reservedQuantity", e.target.value)}
-                aria-invalid={Boolean(formErrors.reservedQuantity)}
+                value={formState.reserved_quantity}
+                onChange={(e) => updateField("reserved_quantity", e.target.value)}
+                aria-invalid={Boolean(formErrors.reserved_quantity)}
               />
             </FormField>
           </div>
 
           <FormField
-            id="inv-warehouse"
-            label="Warehouse / depot"
+            id="inv-location"
+            label="Warehouse / location"
             required
-            error={formErrors.warehouse}
+            error={formErrors.location}
           >
             <input
-              id="inv-warehouse"
+              id="inv-location"
               type="text"
-              value={formState.warehouse}
-              onChange={(e) => updateField("warehouse", e.target.value)}
+              value={formState.location}
+              onChange={(e) => updateField("location", e.target.value)}
               placeholder="e.g., Central Hub - Chandigarh"
-              aria-invalid={Boolean(formErrors.warehouse)}
+              aria-invalid={Boolean(formErrors.location)}
             />
           </FormField>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deletingItem)}
+        onClose={() => !isDeleting && setDeletingItem(null)}
+        title="Delete Inventory Item"
+        description="This permanently removes the inventory item from MongoDB."
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDeletingItem(null)}
+              disabled={isDeleting}
+              className={workspace.secondaryButton}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+              className={workspace.dangerButton}
+            >
+              {isDeleting ? "Deleting..." : "Delete Item"}
+            </button>
+          </>
+        }
+      >
+        {deleteError ? (
+          <div className={workspace.formErrorBanner} role="alert">
+            {deleteError}
+          </div>
+        ) : null}
+        {deletingItem ? (
+          <p style={{ fontSize: "13.5px", color: "var(--color-text-secondary)" }}>
+            Are you sure you want to delete{" "}
+            <strong>{deletingItem.item_name}</strong> ({deletingItem.location})?
+          </p>
+        ) : null}
       </Modal>
     </div>
   );

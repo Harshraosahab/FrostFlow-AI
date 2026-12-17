@@ -1,8 +1,14 @@
-"""Top-level API router aggregating versioned or domain routes."""
+"""Top-level API router aggregating domain route modules."""
 
 from fastapi import APIRouter
 
+from app.api.allocations import router as allocations_router
 from app.api.health import router as health_router
+from app.api.inventory import router as inventory_router
+from app.api.requests import router as requests_router
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(health_router)
+api_router.include_router(requests_router)
+api_router.include_router(inventory_router)
+api_router.include_router(allocations_router)

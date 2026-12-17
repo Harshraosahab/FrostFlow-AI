@@ -1,7 +1,6 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
-import { DemoNotice } from "../components/DemoNotice";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
 import { MetricCard } from "../components/MetricCard";
@@ -9,26 +8,35 @@ import { PriorityBadge } from "../components/PriorityBadge";
 import { StatusBadge } from "../components/StatusBadge";
 import { DemandTrendChart } from "../components/charts/DemandTrendChart";
 import { PriorityBreakdownChart } from "../components/charts/PriorityBreakdownChart";
-import { useDemoOperations } from "../context/DemoOperationsContext";
-import { DEMO_DEMAND_TREND_SERIES, PRIORITY_LEVELS } from "../data/demoData";
+import {
+  CATEGORY_OPTIONS,
+  PRIORITY_OPTIONS,
+  formatCategory,
+  formatDate,
+  shortId,
+} from "../data/constants";
+import { DEMO_DEMAND_TREND_SERIES } from "../data/demoData";
 import { CONNECTION_STATES } from "../hooks/useBackendHealth";
+import { fetchInventory } from "../services/inventoryService";
+import { fetchRequests } from "../services/requestsService";
 import workspace from "../styles/Workspace.module.css";
 import styles from "./OverviewPage.module.css";
-
-const SUMMARY_CATEGORIES = [
-  "Blankets",
-  "Food Kits",
-  "Winter Clothing",
-  "Medical Kits",
-];
 
 const RECENT_COLUMNS = [
   {
     key: "id",
     header: "Request ID",
-    render: (row) => <span className={workspace.monoId}>{row.id}</span>,
+    render: (row) => (
+      <span className={workspace.monoId} title={row.id}>
+        {shortId(row.id)}
+      </span>
+    ),
   },
-  { key: "category", header: "Relief Category" },
+  {
+    key: "category",
+    header: "Relief Category",
+    render: (row) => formatCategory(row.category),
+  },
   { key: "location", header: "Location" },
   {
     key: "priority",
@@ -40,22 +48,56 @@ const RECENT_COLUMNS = [
     header: "Status",
     render: (row) => <StatusBadge status={row.status} />,
   },
-  { key: "date", header: "Date" },
+  {
+    key: "created_at",
+    header: "Date",
+    render: (row) => formatDate(row.created_at),
+  },
 ];
 
 export function OverviewPage({ backendHealth }) {
-  const { requests, inventory } = useDemoOperations();
+  const [requests, setRequests] = useState([]);
+  const [totalRequests, setTotalRequests] = useState(0);
+  const [inventory, setInventory] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+
+  const loadDashboardData = useCallback(async (signal) => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const [reqPayload, invPayload] = await Promise.all([
+        fetchRequests({ limit: 100, offset: 0 }, { signal }),
+        fetchInventory({ limit: 100, offset: 0 }, { signal }),
+      ]);
+      setRequests(reqPayload.items || []);
+      setTotalRequests(reqPayload.total ?? (reqPayload.items || []).length);
+      setInventory(invPayload.items || []);
+    } catch (error) {
+      if (error.code === "request_aborted") {
+        return;
+      }
+      setLoadError(error.message || "Failed to load operational data from backend.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadDashboardData(controller.signal);
+    return () => controller.abort();
+  }, [loadDashboardData]);
 
   const metrics = useMemo(() => {
-    const totalRequests = requests.length;
     const pendingRequests = requests.filter(
-      (req) => req.status === "Pending"
+      (req) => req.status === "pending"
     ).length;
     const highPriorityRequests = requests.filter(
-      (req) => req.priority === "Critical" || req.priority === "High"
+      (req) => req.priority === "critical" || req.priority === "high"
     ).length;
-    const availableUnits = inventory.reduce(
-      (sum, item) => sum + item.availableQuantity,
+    const unreservedUnits = inventory.reduce(
+      (sum, item) => sum + (item.unreserved_quantity ?? 0),
       0
     );
 
@@ -63,15 +105,15 @@ export function OverviewPage({ backendHealth }) {
       totalRequests,
       pendingRequests,
       highPriorityRequests,
-      availableUnits,
+      unreservedUnits,
     };
-  }, [requests, inventory]);
+  }, [requests, totalRequests, inventory]);
 
   const priorityBreakdown = useMemo(
     () =>
-      PRIORITY_LEVELS.map((level) => ({
-        label: level,
-        count: requests.filter((req) => req.priority === level).length,
+      PRIORITY_OPTIONS.map((opt) => ({
+        label: opt.label,
+        count: requests.filter((req) => req.priority === opt.value).length,
       })),
     [requests]
   );
@@ -80,28 +122,45 @@ export function OverviewPage({ backendHealth }) {
 
   const inventorySummary = useMemo(
     () =>
-      SUMMARY_CATEGORIES.map((category) => {
-        const items = inventory.filter((item) => item.category === category);
-        const available = items.reduce(
-          (sum, item) => sum + item.availableQuantity,
+      CATEGORY_OPTIONS.slice(0, 4).map((cat) => {
+        const items = inventory.filter((item) => item.category === cat.value);
+        const unreserved = items.reduce(
+          (sum, item) => sum + (item.unreserved_quantity ?? 0),
           0
         );
         const reserved = items.reduce(
-          (sum, item) => sum + item.reservedQuantity,
+          (sum, item) => sum + (item.reserved_quantity ?? 0),
           0
         );
         const unit = items[0]?.unit || "units";
         const status =
-          items.some((i) => i.stockStatus === "Critical")
-            ? "Critical"
-            : items.some((i) => i.stockStatus === "Low Stock")
-            ? "Low Stock"
-            : "Healthy";
+          items.length === 0
+            ? "out_of_stock"
+            : items.some((i) => i.stock_status === "out_of_stock")
+            ? "out_of_stock"
+            : items.some((i) => i.stock_status === "low_stock")
+            ? "low_stock"
+            : "in_stock";
 
-        return { category, available, reserved, unit, status };
+        return {
+          key: cat.value,
+          category: cat.label,
+          unreserved,
+          reserved,
+          unit,
+          status,
+          hasItems: items.length > 0,
+        };
       }),
     [inventory]
   );
+
+  const dbStatus = backendHealth.healthData?.database;
+  const healthBadgeStatus =
+    backendHealth.status === CONNECTION_STATES.CONNECTED &&
+    dbStatus === "disconnected"
+      ? "degraded"
+      : backendHealth.status;
 
   return (
     <div className={workspace.page}>
@@ -117,28 +176,41 @@ export function OverviewPage({ backendHealth }) {
         </div>
 
         <div className={styles.healthPill}>
-          <span className={styles.healthLabel}>API Health:</span>
-          <StatusBadge status={backendHealth.status} />
+          <span className={styles.healthLabel}>API &amp; DB:</span>
+          <StatusBadge status={healthBadgeStatus} />
         </div>
       </section>
-
-      <DemoNotice
-        title="Demonstration Mode"
-        message="Operational metrics, charts, requests, and inventory figures shown across this workspace are fictional sample data for Part 2 UI verification. Only backend health status reflects a live API call."
-      />
-
-      {backendHealth.status === CONNECTION_STATES.CHECKING ? (
-        <LoadingState
-          message={`Checking backend health at ${backendHealth.apiBaseUrl}/api/health...`}
-        />
-      ) : null}
 
       {backendHealth.status === CONNECTION_STATES.UNAVAILABLE ? (
         <ErrorState
           title="Backend API Disconnected"
           message={backendHealth.errorMessage}
           actionLabel="Retry health check"
-          onRetry={backendHealth.checkHealth}
+          onRetry={() => {
+            backendHealth.checkHealth();
+            loadDashboardData();
+          }}
+        />
+      ) : dbStatus === "disconnected" ? (
+        <ErrorState
+          title="MongoDB Disconnected"
+          message="FastAPI is running, but MongoDB could not be reached. Verify MONGODB_URI and ensure MongoDB is running."
+          actionLabel="Retry connection"
+          onRetry={() => {
+            backendHealth.checkHealth();
+            loadDashboardData();
+          }}
+        />
+      ) : null}
+
+      {isLoading ? (
+        <LoadingState message="Loading relief requests and inventory from MongoDB..." />
+      ) : loadError ? (
+        <ErrorState
+          title="Failed to Load Dashboard Data"
+          message={loadError}
+          actionLabel="Retry"
+          onRetry={() => loadDashboardData()}
         />
       ) : null}
 
@@ -146,34 +218,39 @@ export function OverviewPage({ backendHealth }) {
         <MetricCard
           label="Total Relief Requests"
           value={metrics.totalRequests}
-          caption="Active and historical sample requests"
+          caption="Stored in MongoDB relief_requests"
+          tag="Live DB"
         />
         <MetricCard
           label="Pending Requests"
           value={metrics.pendingRequests}
-          caption="Awaiting review or allocation"
+          caption="Requests with pending status"
+          tag="Live DB"
         />
         <MetricCard
-          label="Available Inventory"
-          value={metrics.availableUnits.toLocaleString()}
-          caption="Combined units across sample depots"
+          label="Unreserved Inventory"
+          value={metrics.unreservedUnits.toLocaleString()}
+          caption="Physical minus reserved stock"
+          tag="Live DB"
         />
         <MetricCard
           label="High-Priority Requests"
           value={metrics.highPriorityRequests}
           caption="Critical and High urgency cases"
+          tag="Live DB"
         />
       </section>
 
       <section className={styles.chartsGrid} aria-label="Demand and priority overview">
         <DemandTrendChart
-          title="Demand Overview"
-          subtitle="7-day sample relief request volume across winter sectors"
+          title="Demand Overview (Sample Forecast Preview)"
+          subtitle="Sample 7-day baseline trend; ML forecasting will be added in Part 5"
           data={DEMO_DEMAND_TREND_SERIES["7d"]}
         />
         <PriorityBreakdownChart
           title="Priority Distribution"
-          subtitle="Share of sample requests by urgency level"
+          subtitle="Breakdown across stored relief requests"
+          tag="Live DB"
           items={priorityBreakdown}
         />
       </section>
@@ -184,7 +261,7 @@ export function OverviewPage({ backendHealth }) {
             <div>
               <h3 className={workspace.sectionTitle}>Recent Relief Requests</h3>
               <p className={workspace.sectionSubtitle}>
-                Latest demonstration requests in the intake queue
+                Latest requests retrieved from MongoDB
               </p>
             </div>
             <Link to="/requests" className={workspace.sectionLink}>
@@ -192,7 +269,12 @@ export function OverviewPage({ backendHealth }) {
             </Link>
           </div>
 
-          <DataTable columns={RECENT_COLUMNS} rows={recentRequests} />
+          <DataTable
+            columns={RECENT_COLUMNS}
+            rows={recentRequests}
+            emptyTitle="No relief requests recorded yet"
+            emptyDescription="Create your first relief request on the Relief Requests page to populate the live queue."
+          />
         </div>
 
         <aside className={styles.inventoryCard} aria-labelledby="inv-summary-heading">
@@ -202,15 +284,15 @@ export function OverviewPage({ backendHealth }) {
                 Inventory Summary
               </h3>
               <p className={workspace.sectionSubtitle}>
-                Sample stock levels for core winter supplies
+                Unreserved stock by core supply category
               </p>
             </div>
-            <span className={styles.sampleBadge}>Sample Data</span>
+            <span className={styles.sampleBadge}>Live DB</span>
           </div>
 
           <ul className={styles.inventoryList}>
             {inventorySummary.map((item) => (
-              <li key={item.category} className={styles.inventoryRow}>
+              <li key={item.key} className={styles.inventoryRow}>
                 <div>
                   <div className={styles.inventoryName}>{item.category}</div>
                   <div className={styles.inventoryMeta}>
@@ -219,9 +301,13 @@ export function OverviewPage({ backendHealth }) {
                 </div>
                 <div className={styles.inventoryRight}>
                   <span className={styles.inventoryQty}>
-                    {item.available.toLocaleString()} {item.unit}
+                    {item.unreserved.toLocaleString()} {item.unit}
                   </span>
-                  <StatusBadge status={item.status} />
+                  {item.hasItems ? (
+                    <StatusBadge status={item.status} />
+                  ) : (
+                    <span className={styles.inventoryMeta}>No stock items</span>
+                  )}
                 </div>
               </li>
             ))}

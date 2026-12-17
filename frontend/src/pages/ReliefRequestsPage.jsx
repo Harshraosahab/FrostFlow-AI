@@ -1,60 +1,72 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
-import { DemoNotice } from "../components/DemoNotice";
+import { ErrorState } from "../components/ErrorState";
 import { FilterDropdown } from "../components/FilterDropdown";
 import { FormField } from "../components/FormField";
 import { PlusIcon } from "../components/Icons";
+import { LoadingState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
 import { PriorityBadge } from "../components/PriorityBadge";
 import { SearchBar } from "../components/SearchBar";
 import { StatusBadge } from "../components/StatusBadge";
-import { useDemoOperations } from "../context/DemoOperationsContext";
 import {
-  PRIORITY_LEVELS,
-  RELIEF_CATEGORIES,
-  REQUEST_STATUSES,
-} from "../data/demoData";
+  CATEGORY_OPTIONS,
+  PRIORITY_OPTIONS,
+  REQUEST_STATUS_OPTIONS,
+  formatCategory,
+  formatDate,
+  shortId,
+} from "../data/constants";
+import {
+  createRequest,
+  deleteRequest,
+  fetchRequests,
+  updateRequest,
+} from "../services/requestsService";
 import workspace from "../styles/Workspace.module.css";
 
-const PAGE_SIZE = 6;
+const PAGE_SIZE = 8;
 
 const INITIAL_FORM = {
-  requesterName: "",
+  requester_name: "",
   location: "",
-  category: "Blankets",
+  category: "blankets",
   quantity: "",
-  priority: "High",
+  unit: "units",
+  priority: "high",
+  status: "pending",
   description: "",
 };
 
 function validateRequestForm(form) {
   const errors = {};
-  if (!form.requesterName.trim()) {
-    errors.requesterName = "Requester name is required.";
+  if (!form.requester_name.trim() || form.requester_name.trim().length < 2) {
+    errors.requester_name = "Requester name must be at least 2 characters.";
   }
-  if (!form.location.trim()) {
-    errors.location = "Location is required.";
-  }
-  if (!form.category) {
-    errors.category = "Select a relief category.";
+  if (!form.location.trim() || form.location.trim().length < 2) {
+    errors.location = "Location must be at least 2 characters.";
   }
   const qty = Number(form.quantity);
   if (!form.quantity || !Number.isInteger(qty) || qty <= 0) {
     errors.quantity = "Enter a positive whole number quantity.";
   }
-  if (!form.priority) {
-    errors.priority = "Select a priority level.";
+  if (!form.unit.trim()) {
+    errors.unit = "Unit is required.";
   }
-  if (!form.description.trim() || form.description.trim().length < 10) {
-    errors.description = "Provide a brief description (at least 10 characters).";
+  if (!form.description.trim() || form.description.trim().length < 5) {
+    errors.description = "Provide a description (at least 5 characters).";
   }
   return errors;
 }
 
 export function ReliefRequestsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { requests, addDemoRequest } = useDemoOperations();
+
+  const [requests, setRequests] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
 
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
   const [priorityFilter, setPriorityFilter] = useState("ALL");
@@ -63,8 +75,16 @@ export function ReliefRequestsPage() {
   const [currentPage, setCurrentPage] = useState(1);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingRequest, setEditingRequest] = useState(null);
   const [formState, setFormState] = useState(INITIAL_FORM);
   const [formErrors, setFormErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [deletingRequest, setDeletingRequest] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const [successMessage, setSuccessMessage] = useState("");
 
   useEffect(() => {
@@ -75,33 +95,43 @@ export function ReliefRequestsPage() {
     }
   }, [searchParams]);
 
-  const filteredRequests = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return requests.filter((req) => {
-      const matchesQuery =
-        !query ||
-        req.id.toLowerCase().includes(query) ||
-        req.location.toLowerCase().includes(query) ||
-        req.requesterName.toLowerCase().includes(query);
+  const loadRequests = useCallback(
+    async (signal) => {
+      setIsLoading(true);
+      setLoadError(null);
+      try {
+        const payload = await fetchRequests(
+          {
+            search: searchQuery.trim() || undefined,
+            priority: priorityFilter,
+            status: statusFilter,
+            category: categoryFilter,
+            limit: PAGE_SIZE,
+            offset: (currentPage - 1) * PAGE_SIZE,
+          },
+          { signal }
+        );
+        setRequests(payload.items || []);
+        setTotal(payload.total ?? 0);
+      } catch (error) {
+        if (error.code === "request_aborted") {
+          return;
+        }
+        setLoadError(error.message || "Unable to load relief requests.");
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [searchQuery, priorityFilter, statusFilter, categoryFilter, currentPage]
+  );
 
-      const matchesPriority =
-        priorityFilter === "ALL" || req.priority === priorityFilter;
-      const matchesStatus =
-        statusFilter === "ALL" || req.status === statusFilter;
-      const matchesCategory =
-        categoryFilter === "ALL" || req.category === categoryFilter;
+  useEffect(() => {
+    const controller = new AbortController();
+    loadRequests(controller.signal);
+    return () => controller.abort();
+  }, [loadRequests]);
 
-      return matchesQuery && matchesPriority && matchesStatus && matchesCategory;
-    });
-  }, [requests, searchQuery, priorityFilter, statusFilter, categoryFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredRequests.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedRows = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredRequests.slice(start, start + PAGE_SIZE);
-  }, [filteredRequests, safePage]);
-
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
     priorityFilter !== "ALL" ||
@@ -119,15 +149,39 @@ export function ReliefRequestsPage() {
     }
   };
 
-  const openModal = () => {
+  const openCreateModal = () => {
+    setEditingRequest(null);
     setFormState(INITIAL_FORM);
     setFormErrors({});
+    setSubmitError("");
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (row) => {
+    setEditingRequest(row);
+    setFormState({
+      requester_name: row.requester_name,
+      location: row.location,
+      category: row.category,
+      quantity: String(row.quantity),
+      unit: row.unit,
+      priority: row.priority,
+      status: row.status,
+      description: row.description,
+    });
+    setFormErrors({});
+    setSubmitError("");
     setIsModalOpen(true);
   };
 
   const closeModal = () => {
+    if (isSubmitting) {
+      return;
+    }
     setIsModalOpen(false);
+    setEditingRequest(null);
     setFormErrors({});
+    setSubmitError("");
   };
 
   const updateField = (field, value) => {
@@ -141,7 +195,7 @@ export function ReliefRequestsPage() {
     }
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const errors = validateRequestForm(formState);
     if (Object.keys(errors).length > 0) {
@@ -149,23 +203,86 @@ export function ReliefRequestsPage() {
       return;
     }
 
-    const created = addDemoRequest(formState);
-    setSuccessMessage(
-      `Temporary demonstration request ${created.id} added for ${created.location}. It is stored in browser session memory only and is not saved to the backend yet.`
-    );
-    setCurrentPage(1);
-    closeModal();
+    setIsSubmitting(true);
+    setSubmitError("");
+
+    const basePayload = {
+      requester_name: formState.requester_name.trim(),
+      location: formState.location.trim(),
+      category: formState.category,
+      quantity: Number(formState.quantity),
+      unit: formState.unit.trim(),
+      priority: formState.priority,
+      description: formState.description.trim(),
+    };
+
+    try {
+      if (editingRequest) {
+        const updated = await updateRequest(editingRequest.id, {
+          ...basePayload,
+          status: formState.status,
+        });
+        setSuccessMessage(
+          `Relief request ${shortId(updated.id)} (${updated.location}) updated in MongoDB.`
+        );
+      } else {
+        const created = await createRequest(basePayload);
+        setSuccessMessage(
+          `Relief request ${shortId(created.id)} created for ${created.location} and saved to MongoDB.`
+        );
+        setCurrentPage(1);
+      }
+      setIsModalOpen(false);
+      setEditingRequest(null);
+      await loadRequests();
+    } catch (error) {
+      setSubmitError(error.message || "Failed to save relief request.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingRequest) {
+      return;
+    }
+    setIsDeleting(true);
+    setDeleteError("");
+    try {
+      await deleteRequest(deletingRequest.id);
+      setSuccessMessage(
+        `Relief request ${shortId(deletingRequest.id)} deleted from MongoDB.`
+      );
+      setDeletingRequest(null);
+      if (requests.length === 1 && currentPage > 1) {
+        setCurrentPage((p) => p - 1);
+      } else {
+        await loadRequests();
+      }
+    } catch (error) {
+      setDeleteError(error.message || "Failed to delete relief request.");
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const columns = [
     {
       key: "id",
       header: "Request ID",
-      render: (row) => <span className={workspace.monoId}>{row.id}</span>,
+      render: (row) => (
+        <span className={workspace.monoId} title={row.id}>
+          {shortId(row.id)}
+        </span>
+      ),
     },
-    { key: "requesterName", header: "Requester" },
+    { key: "requester_name", header: "Requester" },
     { key: "location", header: "Location" },
-    { key: "category", header: "Category" },
+    {
+      key: "category",
+      header: "Category",
+      render: (row) => formatCategory(row.category),
+    },
     {
       key: "quantity",
       header: "Quantity",
@@ -186,7 +303,37 @@ export function ReliefRequestsPage() {
       header: "Status",
       render: (row) => <StatusBadge status={row.status} />,
     },
-    { key: "date", header: "Date" },
+    {
+      key: "created_at",
+      header: "Created",
+      render: (row) => formatDate(row.created_at),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (row) => (
+        <div className={workspace.rowActions}>
+          <button
+            type="button"
+            onClick={() => openEditModal(row)}
+            className={workspace.tableActionButton}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteError("");
+              setDeletingRequest(row);
+            }}
+            className={workspace.tableDangerButton}
+          >
+            Delete
+          </button>
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -195,25 +342,20 @@ export function ReliefRequestsPage() {
         <div>
           <h2 className={workspace.heading}>Relief Requests</h2>
           <p className={workspace.subheading}>
-            Review regional winter aid submissions, filter by urgency, and test
-            demonstration request intake.
+            Create, filter, update, and manage winter relief requests persisted
+            in MongoDB.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={openModal}
+          onClick={openCreateModal}
           className={workspace.primaryButton}
         >
           <PlusIcon size={15} />
           <span>Create Relief Request</span>
         </button>
       </div>
-
-      <DemoNotice
-        title="Sample Requests Workspace"
-        message="Records shown below are fictional demonstration data. New requests created in Part 2 are temporary frontend session entries and are not saved to the backend yet."
-      />
 
       {successMessage ? (
         <div className={workspace.successBanner} role="status">
@@ -231,13 +373,13 @@ export function ReliefRequestsPage() {
       <section className={workspace.filterPanel} aria-label="Request filters">
         <SearchBar
           id="request-search"
-          label="Search ID or location"
+          label="Search ID, requester, or location"
           value={searchQuery}
           onChange={(val) => {
             setSearchQuery(val);
             setCurrentPage(1);
           }}
-          placeholder="Search REQ-2041 or Leh District..."
+          placeholder="Search location, requester, or ID..."
         />
 
         <FilterDropdown
@@ -248,7 +390,7 @@ export function ReliefRequestsPage() {
             setPriorityFilter(val);
             setCurrentPage(1);
           }}
-          options={PRIORITY_LEVELS}
+          options={PRIORITY_OPTIONS}
           allLabel="All priorities"
         />
 
@@ -260,7 +402,7 @@ export function ReliefRequestsPage() {
             setStatusFilter(val);
             setCurrentPage(1);
           }}
-          options={REQUEST_STATUSES}
+          options={REQUEST_STATUS_OPTIONS}
           allLabel="All statuses"
         />
 
@@ -272,7 +414,7 @@ export function ReliefRequestsPage() {
             setCategoryFilter(val);
             setCurrentPage(1);
           }}
-          options={RELIEF_CATEGORIES}
+          options={CATEGORY_OPTIONS}
           allLabel="All categories"
         />
 
@@ -287,72 +429,112 @@ export function ReliefRequestsPage() {
         ) : null}
       </section>
 
-      <DataTable
-        columns={columns}
-        rows={paginatedRows}
-        emptyTitle="No relief requests match your filters"
-        emptyDescription="Try clearing the search query or changing the priority, status, or category filter."
-        emptyActionLabel={hasActiveFilters ? "Reset filters" : undefined}
-        onEmptyAction={hasActiveFilters ? resetFilters : undefined}
-      />
+      {isLoading ? (
+        <LoadingState message="Loading relief requests from backend..." />
+      ) : loadError ? (
+        <ErrorState
+          title="Unable to Load Relief Requests"
+          message={loadError}
+          actionLabel="Retry"
+          onRetry={() => loadRequests()}
+        />
+      ) : (
+        <>
+          <DataTable
+            columns={columns}
+            rows={requests}
+            emptyTitle={
+              hasActiveFilters
+                ? "No relief requests match your filters"
+                : "No relief requests in database"
+            }
+            emptyDescription={
+              hasActiveFilters
+                ? "Try clearing the search query or changing the priority, status, or category filter."
+                : "Click Create Relief Request to submit your first winter relief request."
+            }
+            emptyActionLabel={
+              hasActiveFilters ? "Reset filters" : "Create Relief Request"
+            }
+            onEmptyAction={hasActiveFilters ? resetFilters : openCreateModal}
+          />
 
-      {filteredRequests.length > 0 ? (
-        <div className={workspace.pagination}>
-          <span>
-            Showing {(safePage - 1) * PAGE_SIZE + 1}–
-            {Math.min(safePage * PAGE_SIZE, filteredRequests.length)} of{" "}
-            {filteredRequests.length} sample requests
-          </span>
-          <div className={workspace.paginationButtons}>
-            <button
-              type="button"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={safePage <= 1}
-              className={workspace.secondaryButton}
-            >
-              Previous
-            </button>
-            <span>
-              Page {safePage} of {totalPages}
-            </span>
-            <button
-              type="button"
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={safePage >= totalPages}
-              className={workspace.secondaryButton}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      ) : null}
+          {total > 0 ? (
+            <div className={workspace.pagination}>
+              <span>
+                Showing {(currentPage - 1) * PAGE_SIZE + 1}–
+                {Math.min(currentPage * PAGE_SIZE, total)} of {total} requests
+              </span>
+              <div className={workspace.paginationButtons}>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage <= 1}
+                  className={workspace.secondaryButton}
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(totalPages, p + 1))
+                  }
+                  disabled={currentPage >= totalPages}
+                  className={workspace.secondaryButton}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
 
       <Modal
         isOpen={isModalOpen}
         onClose={closeModal}
-        title="Create Relief Request (Demo)"
-        description="Creates a temporary frontend demonstration record. Not persisted to the backend in Part 2."
+        title={editingRequest ? "Edit Relief Request" : "Create Relief Request"}
+        description={
+          editingRequest
+            ? `Update fields for request ${shortId(editingRequest.id)}.`
+            : "Submit a new winter relief request to MongoDB."
+        }
         footer={
           <>
             <button
               type="button"
               onClick={closeModal}
+              disabled={isSubmitting}
               className={workspace.secondaryButton}
             >
               Cancel
             </button>
             <button
               type="submit"
-              form="create-request-form"
+              form="relief-request-form"
+              disabled={isSubmitting}
               className={workspace.primaryButton}
             >
-              Add Demo Request
+              {isSubmitting
+                ? "Saving..."
+                : editingRequest
+                ? "Save Changes"
+                : "Submit Request"}
             </button>
           </>
         }
       >
+        {submitError ? (
+          <div className={workspace.formErrorBanner} role="alert">
+            {submitError}
+          </div>
+        ) : null}
+
         <form
-          id="create-request-form"
+          id="relief-request-form"
           onSubmit={handleSubmit}
           className={workspace.formGrid}
           noValidate
@@ -361,15 +543,15 @@ export function ReliefRequestsPage() {
             id="req-requester"
             label="Requester name"
             required
-            error={formErrors.requesterName}
+            error={formErrors.requester_name}
           >
             <input
               id="req-requester"
               type="text"
-              value={formState.requesterName}
-              onChange={(e) => updateField("requesterName", e.target.value)}
+              value={formState.requester_name}
+              onChange={(e) => updateField("requester_name", e.target.value)}
               placeholder="e.g., Highland Aid Shelter"
-              aria-invalid={Boolean(formErrors.requesterName)}
+              aria-invalid={Boolean(formErrors.requester_name)}
             />
           </FormField>
 
@@ -384,7 +566,7 @@ export function ReliefRequestsPage() {
               type="text"
               value={formState.location}
               onChange={(e) => updateField("location", e.target.value)}
-              placeholder="e.g., Manali North Sector"
+              placeholder="e.g., Leh District, Sector 4"
               aria-invalid={Boolean(formErrors.location)}
             />
           </FormField>
@@ -400,11 +582,10 @@ export function ReliefRequestsPage() {
                 id="req-category"
                 value={formState.category}
                 onChange={(e) => updateField("category", e.target.value)}
-                aria-invalid={Boolean(formErrors.category)}
               >
-                {RELIEF_CATEGORIES.map((category) => (
-                  <option key={category} value={category}>
-                    {category}
+                {CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
@@ -420,34 +601,67 @@ export function ReliefRequestsPage() {
                 id="req-priority"
                 value={formState.priority}
                 onChange={(e) => updateField("priority", e.target.value)}
-                aria-invalid={Boolean(formErrors.priority)}
               >
-                {PRIORITY_LEVELS.map((priority) => (
-                  <option key={priority} value={priority}>
-                    {priority}
+                {PRIORITY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
             </FormField>
           </div>
 
-          <FormField
-            id="req-quantity"
-            label="Quantity"
-            required
-            error={formErrors.quantity}
-          >
-            <input
+          <div className={workspace.formRow}>
+            <FormField
               id="req-quantity"
-              type="number"
-              min="1"
-              step="1"
-              value={formState.quantity}
-              onChange={(e) => updateField("quantity", e.target.value)}
-              placeholder="e.g., 150"
-              aria-invalid={Boolean(formErrors.quantity)}
-            />
-          </FormField>
+              label="Quantity"
+              required
+              error={formErrors.quantity}
+            >
+              <input
+                id="req-quantity"
+                type="number"
+                min="1"
+                step="1"
+                value={formState.quantity}
+                onChange={(e) => updateField("quantity", e.target.value)}
+                placeholder="e.g., 150"
+                aria-invalid={Boolean(formErrors.quantity)}
+              />
+            </FormField>
+
+            <FormField
+              id="req-unit"
+              label="Unit"
+              required
+              error={formErrors.unit}
+            >
+              <input
+                id="req-unit"
+                type="text"
+                value={formState.unit}
+                onChange={(e) => updateField("unit", e.target.value)}
+                placeholder="e.g., units, kits, packs"
+                aria-invalid={Boolean(formErrors.unit)}
+              />
+            </FormField>
+          </div>
+
+          {editingRequest ? (
+            <FormField id="req-status" label="Status" required>
+              <select
+                id="req-status"
+                value={formState.status}
+                onChange={(e) => updateField("status", e.target.value)}
+              >
+                {REQUEST_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+          ) : null}
 
           <FormField
             id="req-description"
@@ -464,6 +678,46 @@ export function ReliefRequestsPage() {
             />
           </FormField>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deletingRequest)}
+        onClose={() => !isDeleting && setDeletingRequest(null)}
+        title="Delete Relief Request"
+        description="This permanently removes the record from MongoDB."
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDeletingRequest(null)}
+              disabled={isDeleting}
+              className={workspace.secondaryButton}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+              className={workspace.dangerButton}
+            >
+              {isDeleting ? "Deleting..." : "Delete Request"}
+            </button>
+          </>
+        }
+      >
+        {deleteError ? (
+          <div className={workspace.formErrorBanner} role="alert">
+            {deleteError}
+          </div>
+        ) : null}
+        {deletingRequest ? (
+          <p style={{ fontSize: "13.5px", color: "var(--color-text-secondary)" }}>
+            Are you sure you want to delete request{" "}
+            <strong className={workspace.monoId}>{shortId(deletingRequest.id)}</strong>{" "}
+            from <strong>{deletingRequest.requester_name}</strong> ({deletingRequest.location})?
+          </p>
+        ) : null}
       </Modal>
     </div>
   );

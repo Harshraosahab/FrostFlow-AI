@@ -1,8 +1,19 @@
-const DEFAULT_TIMEOUT_MS = 5000;
+const DEFAULT_TIMEOUT_MS = 8000;
 
 export function getApiBaseUrl() {
   const configuredUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
   return configuredUrl.replace(/\/+$/, "");
+}
+
+export function buildQueryString(params = {}) {
+  const searchParams = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "" && value !== "ALL") {
+      searchParams.set(key, String(value));
+    }
+  });
+  const query = searchParams.toString();
+  return query ? `?${query}` : "";
 }
 
 export class ApiError extends Error {
@@ -15,7 +26,13 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest(path, options = {}) {
-  const { timeoutMs = DEFAULT_TIMEOUT_MS, headers = {}, signal, ...rest } = options;
+  const {
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    headers = {},
+    body,
+    signal,
+    ...rest
+  } = options;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -31,15 +48,24 @@ export async function apiRequest(path, options = {}) {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const url = `${getApiBaseUrl()}${normalizedPath}`;
 
+  const hasJsonBody =
+    body !== undefined && body !== null && typeof body !== "string";
+
   try {
     const response = await fetch(url, {
       ...rest,
       signal: controller.signal,
+      body: hasJsonBody ? JSON.stringify(body) : body,
       headers: {
         Accept: "application/json",
+        ...(hasJsonBody ? { "Content-Type": "application/json" } : {}),
         ...headers,
       },
     });
+
+    if (response.status === 204) {
+      return null;
+    }
 
     const contentType = response.headers.get("content-type") || "";
     const isJson = contentType.includes("application/json");
@@ -74,7 +100,7 @@ export async function apiRequest(path, options = {}) {
       if (signal?.aborted) {
         throw new ApiError("Request was cancelled.", { code: "request_aborted" });
       }
-      throw new ApiError("Backend health check timed out.", { code: "timeout" });
+      throw new ApiError("Backend request timed out.", { code: "timeout" });
     }
 
     throw new ApiError(

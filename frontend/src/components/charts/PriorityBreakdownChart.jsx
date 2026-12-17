@@ -9,10 +9,11 @@ const PRIORITY_COLORS = {
 
 export function PriorityBreakdownChart({
   title = "Priority Distribution",
-  subtitle = "Breakdown across sample relief requests",
+  subtitle = "Breakdown across relief requests",
+  tag = "Sample Data",
   items = [],
 }) {
-  const total = items.reduce((sum, item) => sum + item.count, 0) || 1;
+  const total = items.reduce((sum, item) => sum + item.count, 0);
 
   return (
     <section className={styles.chartCard} aria-label={title}>
@@ -21,12 +22,12 @@ export function PriorityBreakdownChart({
           <h3 className={styles.chartTitle}>{title}</h3>
           <p className={styles.chartSubtitle}>{subtitle}</p>
         </div>
-        <span className={styles.sampleTag}>Sample Data</span>
+        {tag ? <span className={styles.sampleTag}>{tag}</span> : null}
       </div>
 
       <div className={styles.barList}>
         {items.map((item) => {
-          const percent = Math.round((item.count / total) * 100);
+          const percent = total > 0 ? Math.round((item.count / total) * 100) : 0;
           return (
             <div key={item.label} className={styles.barRow}>
               <div className={styles.barMeta}>

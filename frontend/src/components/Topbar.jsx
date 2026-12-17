@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useDemoOperations } from "../context/DemoOperationsContext";
+import { INITIAL_DEMO_NOTIFICATIONS } from "../data/demoData";
 import { CONNECTION_STATES } from "../hooks/useBackendHealth";
 import {
   BellIcon,
@@ -20,57 +20,17 @@ export function Topbar({
   onOpenMobileNav,
 }) {
   const navigate = useNavigate();
-  const { requests, inventory, notifications, markAllNotificationsRead } =
-    useDemoOperations();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [activePopover, setActivePopover] = useState(null);
+  const [notifications, setNotifications] = useState(INITIAL_DEMO_NOTIFICATIONS);
   const topbarRef = useRef(null);
 
   const unreadCount = useMemo(
     () => notifications.filter((item) => !item.read).length,
     [notifications]
   );
-
-  const searchResults = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) {
-      return [];
-    }
-
-    const requestMatches = requests
-      .filter(
-        (req) =>
-          req.id.toLowerCase().includes(q) ||
-          req.location.toLowerCase().includes(q) ||
-          req.category.toLowerCase().includes(q)
-      )
-      .slice(0, 3)
-      .map((req) => ({
-        id: req.id,
-        title: `${req.id} · ${req.location}`,
-        meta: `${req.category} (${req.priority})`,
-        to: `/requests?q=${encodeURIComponent(req.id)}`,
-      }));
-
-    const inventoryMatches = inventory
-      .filter(
-        (item) =>
-          item.supplyName.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q) ||
-          item.warehouse.toLowerCase().includes(q)
-      )
-      .slice(0, 2)
-      .map((item) => ({
-        id: item.id,
-        title: item.supplyName,
-        meta: `Inventory · ${item.availableQuantity} ${item.unit}`,
-        to: `/inventory?q=${encodeURIComponent(item.supplyName)}`,
-      }));
-
-    return [...requestMatches, ...inventoryMatches];
-  }, [searchTerm, requests, inventory]);
 
   useEffect(() => {
     const handlePointerDown = (event) => {
@@ -97,14 +57,11 @@ export function Topbar({
 
   const handleSearchSubmit = (event) => {
     event.preventDefault();
-    if (!searchTerm.trim()) {
+    const query = searchTerm.trim();
+    if (!query) {
       return;
     }
-    if (searchResults.length > 0) {
-      navigate(searchResults[0].to);
-    } else {
-      navigate(`/requests?q=${encodeURIComponent(searchTerm.trim())}`);
-    }
+    navigate(`/requests?q=${encodeURIComponent(query)}`);
     setIsSearchOpen(false);
   };
 
@@ -113,7 +70,16 @@ export function Topbar({
     setActivePopover((current) => (current === name ? null : name));
   };
 
+  const markAllNotificationsRead = () => {
+    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
+  };
+
   const isChecking = backendHealth.status === CONNECTION_STATES.CHECKING;
+  const badgeStatus =
+    backendHealth.status === CONNECTION_STATES.CONNECTED &&
+    backendHealth.healthData?.database === "disconnected"
+      ? "degraded"
+      : backendHealth.status;
 
   return (
     <header className={styles.topbar} ref={topbarRef}>
@@ -152,38 +118,46 @@ export function Topbar({
               setSearchTerm(event.target.value);
               setIsSearchOpen(true);
             }}
-            placeholder="Search demo requests or supplies..."
-            aria-label="Search demo requests or supplies"
+            placeholder="Search requests or inventory..."
+            aria-label="Search requests or inventory"
             className={styles.searchInput}
           />
           {isSearchOpen && searchTerm.trim() ? (
             <div className={styles.searchDropdown} role="listbox">
-              {searchResults.length > 0 ? (
-                searchResults.map((result) => (
-                  <button
-                    key={result.id}
-                    type="button"
-                    className={styles.searchResultItem}
-                    onClick={() => {
-                      navigate(result.to);
-                      setIsSearchOpen(false);
-                    }}
-                  >
-                    <span className={styles.resultTitle}>{result.title}</span>
-                    <span className={styles.resultMeta}>{result.meta}</span>
-                  </button>
-                ))
-              ) : (
-                <div className={styles.searchEmpty}>
-                  No sample matches. Press Enter to filter Relief Requests.
-                </div>
-              )}
+              <button
+                type="button"
+                className={styles.searchResultItem}
+                onClick={() => {
+                  navigate(`/requests?q=${encodeURIComponent(searchTerm.trim())}`);
+                  setIsSearchOpen(false);
+                }}
+              >
+                <span className={styles.resultTitle}>
+                  Search Relief Requests
+                </span>
+                <span className={styles.resultMeta}>
+                  Filter requests for "{searchTerm.trim()}"
+                </span>
+              </button>
+              <button
+                type="button"
+                className={styles.searchResultItem}
+                onClick={() => {
+                  navigate(`/inventory?q=${encodeURIComponent(searchTerm.trim())}`);
+                  setIsSearchOpen(false);
+                }}
+              >
+                <span className={styles.resultTitle}>Search Inventory</span>
+                <span className={styles.resultMeta}>
+                  Filter inventory for "{searchTerm.trim()}"
+                </span>
+              </button>
             </div>
           ) : null}
         </form>
 
         <div className={styles.healthControl}>
-          <StatusBadge status={backendHealth.status} />
+          <StatusBadge status={badgeStatus} />
           <button
             type="button"
             onClick={backendHealth.checkHealth}
@@ -221,7 +195,7 @@ export function Topbar({
             >
               <div className={styles.popoverHeader}>
                 <span className={styles.popoverTitle}>
-                  Alerts (Sample Data)
+                  Alerts (Sample Preview)
                 </span>
                 {unreadCount > 0 ? (
                   <button
@@ -263,7 +237,7 @@ export function Topbar({
             <span className={styles.profileIcon} aria-hidden="true">
               <UserIcon size={14} />
             </span>
-            <span className={styles.profileLabel}>Demo Ops</span>
+            <span className={styles.profileLabel}>Coordinator</span>
             <ChevronDownIcon size={13} />
           </button>
 
@@ -274,18 +248,22 @@ export function Topbar({
               aria-label="Operator profile menu"
             >
               <div className={styles.profileMenuHeader}>
-                <div className={styles.profileMenuName}>Demo Coordinator</div>
+                <div className={styles.profileMenuName}>Operations Console</div>
                 <div className={styles.profileMenuEmail}>
-                  coordinator@frostflow.demo
+                  Part 3 · MongoDB Connected UI
                 </div>
                 <div className={styles.profileMenuMeta}>
-                  Phase 2 UI Preview · Backend Health:{" "}
+                  API:{" "}
                   <strong>
                     {backendHealth.status === CONNECTION_STATES.CONNECTED
-                      ? "Connected"
+                      ? "Online"
                       : backendHealth.status === CONNECTION_STATES.CHECKING
                       ? "Checking"
-                      : "Disconnected"}
+                      : "Offline"}
+                  </strong>{" "}
+                  · DB:{" "}
+                  <strong>
+                    {backendHealth.healthData?.database || "unknown"}
                   </strong>
                 </div>
               </div>

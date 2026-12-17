@@ -3,18 +3,18 @@ import styles from "./StatusBadge.module.css";
 const STATUS_VARIANTS = {
   checking: { label: "Checking", tone: "info" },
   connected: { label: "Connected", tone: "success" },
+  degraded: { label: "DB Offline", tone: "warning" },
   unavailable: { label: "Disconnected", tone: "error" },
-  Pending: { label: "Pending", tone: "warning" },
-  "In Review": { label: "In Review", tone: "info" },
-  Approved: { label: "Approved", tone: "info" },
-  Dispatched: { label: "Dispatched", tone: "success" },
-  Healthy: { label: "Healthy", tone: "success" },
-  "Low Stock": { label: "Low Stock", tone: "warning" },
-  Critical: { label: "Critical", tone: "error" },
-  "Awaiting Engine": { label: "Awaiting Engine", tone: "neutral" },
-  "Needs Stock Review": { label: "Needs Stock Review", tone: "warning" },
-  "Pending Review": { label: "Pending Review", tone: "info" },
-  "Draft Plan": { label: "Draft Plan", tone: "neutral" },
+
+  pending: { label: "Pending", tone: "warning" },
+  approved: { label: "Approved", tone: "info" },
+  rejected: { label: "Rejected", tone: "error" },
+  fulfilled: { label: "Fulfilled", tone: "success" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+
+  in_stock: { label: "In Stock", tone: "success" },
+  low_stock: { label: "Low Stock", tone: "warning" },
+  out_of_stock: { label: "Out of Stock", tone: "error" },
 };
 
 export function StatusBadge({ status, labelOverride }) {

@@ -1,6 +1,8 @@
 # FrostFlow AI API Contracts
 
-This document defines the HTTP conventions, implemented endpoints, error formats, and planned endpoints for upcoming phases.
+This document defines the HTTP conventions, implemented endpoints in **Part 3**, error formats, and planned endpoints for upcoming phases.
+
+Interactive OpenAPI / Swagger documentation is served automatically at `/docs`.
 
 ---
 
@@ -13,58 +15,128 @@ This document defines the HTTP conventions, implemented endpoints, error formats
 
 ---
 
-## 2. Implemented Endpoints (Part 1)
+## 2. Health Endpoints
 
 ### `GET /api/health`
-
-Verifies that the FastAPI backend is running and able to serve requests.
-
-- **Authentication**: None
-- **Success Response (`200 OK`)**:
-
+Reports application health and live MongoDB connectivity.
+- **`200 OK` (Database reachable)**:
 ```json
 {
   "status": "healthy",
-  "application": "FrostFlow AI"
+  "application": "FrostFlow AI",
+  "database": "connected"
+}
+```
+- **`200 OK` (Database unreachable)**:
+```json
+{
+  "status": "degraded",
+  "application": "FrostFlow AI",
+  "database": "disconnected"
 }
 ```
 
-- **Schema (`HealthResponse`)**:
-  - `status` (`string`): Service health state (`"healthy"`).
-  - `application` (`string`): Application name from `APP_NAME` environment configuration.
+### `GET /api/health/db`
+Explicitly pings MongoDB.
+- **`200 OK`**: `{"status": "connected", "database": "frostflow_ai"}`
+- **`503 Service Unavailable`**: `{"detail": "Database connection test failed.", "error_code": "database_unavailable"}`
 
 ---
 
-## 3. Error-Handling Conventions
+## 3. Relief Request Endpoints (`/api/requests`)
 
-All API errors handled by FastAPI exception handlers return a structured JSON payload matching `ErrorResponse`:
+Allowed enums:
+- `category`: `"blankets" | "food" | "winter_clothing" | "medical_kits" | "other"`
+- `priority`: `"critical" | "high" | "medium" | "low"`
+- `status`: `"pending" | "approved" | "rejected" | "fulfilled"`
+
+### `POST /api/requests` (`201 Created`)
+Creates a new relief request (defaults `status` to `"pending"` and assigns UUID `id`).
+- **Body**: `requester_name` (2–120 chars), `location` (2–160 chars), `category`, `quantity` (> 0), `unit` (default `"units"`), `priority`, `description` (5–2000 chars).
+
+### `GET /api/requests` (`200 OK`)
+Lists relief requests sorted newest-first.
+- **Query params**: `priority`, `status`, `category`, `location` (substring), `search` (matches `id`, `location`, or `requester_name`), `limit` (1–100, default 20), `offset` (>= 0, default 0).
+- **Response**: `{ "items": [...], "total": number, "limit": number, "offset": number }`.
+
+### `GET /api/requests/{request_id}` (`200 OK` | `404 Not Found`)
+Retrieves a single relief request by public `id`.
+
+### `PATCH /api/requests/{request_id}` (`200 OK` | `404` | `422`)
+Partially updates supported request fields (`requester_name`, `location`, `category`, `quantity`, `unit`, `priority`, `description`, `status`). Requires at least one field.
+
+### `DELETE /api/requests/{request_id}` (`200 OK` | `404`)
+Deletes a request and returns `{"deleted": true, "id": "..."}`.
+
+---
+
+## 4. Inventory Endpoints (`/api/inventory`)
+
+Stock accounting convention:
+- `available_quantity`: Total physical stock on hand (`>= 0`).
+- `reserved_quantity`: Subset reserved (`0 <= reserved_quantity <= available_quantity`).
+- `unreserved_quantity`: Computed as `available_quantity - reserved_quantity`.
+- `stock_status`: Derived (`"in_stock" | "low_stock" | "out_of_stock"`).
+
+### `POST /api/inventory` (`201 Created` | `422`)
+Creates an inventory item (`item_name`, `category`, `available_quantity`, `reserved_quantity`, `unit`, `location`).
+
+### `GET /api/inventory` (`200 OK`)
+Lists inventory items sorted by `updated_at` descending.
+- **Query params**: `search` (matches `item_name`), `category`, `location` (substring), `limit` (1–100, default 20), `offset` (>= 0, default 0).
+
+### `GET /api/inventory/{inventory_id}` (`200 OK` | `404`)
+Retrieves a single inventory item by `id`.
+
+### `PATCH /api/inventory/{inventory_id}` (`200 OK` | `404` | `422`)
+Partially updates inventory details/quantities while enforcing `0 <= reserved_quantity <= available_quantity` against stored values.
+
+### `DELETE /api/inventory/{inventory_id}` (`200 OK` | `404`)
+Deletes an inventory item and returns `{"deleted": true, "id": "..."}`.
+
+---
+
+## 5. Allocation Record Endpoints (`/api/allocations`)
+
+*Part 3 supports basic allocation record storage and retrieval only. Stock is not deducted automatically.*
+
+Allowed `status`: `"pending" | "approved" | "cancelled"` (default `"pending"`).
+
+### `POST /api/allocations` (`201 Created` | `404` | `422`)
+Stores an allocation link (`request_id`, `inventory_id`, `allocated_quantity` > 0, `status`). Returns `404` if either `request_id` or `inventory_id` does not exist.
+
+### `GET /api/allocations` (`200 OK`)
+Lists allocation records with optional `request_id`, `status`, `limit`, and `offset`.
+
+### `GET /api/allocations/{allocation_id}` (`200 OK` | `404`)
+Retrieves a single allocation record by `id`.
+
+---
+
+## 6. Error-Handling Conventions
+
+All handled errors return `ErrorResponse`:
 
 ```json
 {
-  "detail": "Not Found",
-  "error_code": "http_404"
+  "detail": "Relief request '...' was not found.",
+  "error_code": "request_not_found"
 }
 ```
 
-Standard error codes currently emitted:
-
 | HTTP Status | `error_code` | Cause |
 | :--- | :--- | :--- |
-| `400` | `application_error` (or domain code) | Raised via `AppException` |
-| `404` | `http_404` | Route or resource not found |
-| `422` | `validation_error` | Request validation failure (`RequestValidationError`) |
-| `500` | `internal_server_error` | Unhandled server exception (stack trace withheld) |
+| `404` | `request_not_found` / `inventory_not_found` / `allocation_not_found` / `http_404` | Resource or route missing |
+| `409` | `duplicate_resource` | Duplicate unique identifier |
+| `422` | `validation_error` / `invalid_stock_quantity` | Schema validation or stock invariant violation |
+| `503` | `database_unavailable` | MongoDB connection unreachable or failed |
+| `500` | `internal_server_error` | Unhandled exception |
 
 ---
 
-## 4. Planned API Structure (Future Phases)
+## 7. Planned Endpoints (Future Phases — Not Implemented)
 
-*The endpoints below are planned for Parts 2–10 and are **not** implemented in Part 1.*
-
-- `POST /api/requests` — Submit a winter relief request
-- `GET /api/requests` — List and filter relief requests
-- `POST /api/requests/{id}/classify` — Run emergency urgency and category classification
-- `GET /api/forecasts` — Retrieve regional winter relief demand forecasts
-- `GET /api/inventory` & `PATCH /api/inventory/{id}` — Track and update warehouse relief supplies
-- `POST /api/allocations/recommend` — Generate resource distribution recommendations
-- `GET /api/hotspots` — Retrieve aggregated regional demand hotspot summaries
+- `POST /api/requests/{id}/classify` — AI emergency urgency and category classification (Part 4)
+- `GET /api/forecasts` — ML winter relief demand forecasts (Part 5)
+- `POST /api/allocations/recommend` — Intelligent resource allocation engine (Part 6)
+- `GET /api/hotspots` — Regional demand hotspot summaries (Part 7+)

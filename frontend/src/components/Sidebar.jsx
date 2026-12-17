@@ -106,8 +106,8 @@ export function Sidebar({ isMobileOpen, onCloseMobile }) {
             <UserIcon size={15} />
           </div>
           <div className={styles.profileInfo}>
-            <div className={styles.profileName}>Demo Coordinator</div>
-            <div className={styles.profileRole}>NGO Ops · Sample Session</div>
+            <div className={styles.profileName}>Relief Coordinator</div>
+            <div className={styles.profileRole}>NGO Operations Console</div>
           </div>
         </div>
       </aside>

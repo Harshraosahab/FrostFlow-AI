@@ -47,10 +47,18 @@ async def _handle_http_exception(
 async def _handle_validation_exception(
     _request: Request, exc: RequestValidationError
 ) -> JSONResponse:
-    logger.debug("Request validation failed: %s", exc.errors())
+    errors = exc.errors()
+    logger.debug("Request validation failed: %s", errors)
+    summary = "Request validation failed."
+    if errors:
+        first = errors[0]
+        location = ".".join(str(part) for part in first.get("loc", []) if part != "body")
+        message = first.get("msg", "Invalid input.")
+        summary = f"{location}: {message}" if location else message
+
     return _error_response(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
-        "Request validation failed.",
+        summary,
         "validation_error",
     )
 

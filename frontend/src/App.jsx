@@ -1,5 +1,4 @@
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
-import { DemoOperationsProvider } from "./context/DemoOperationsContext";
 import { useBackendHealth } from "./hooks/useBackendHealth";
 import { DashboardLayout } from "./layouts/DashboardLayout";
 import { DemandAnalyticsPage } from "./pages/DemandAnalyticsPage";
@@ -52,9 +51,7 @@ function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
-      <DemoOperationsProvider>
-        <AppRoutes />
-      </DemoOperationsProvider>
+      <AppRoutes />
     </BrowserRouter>
   );
 }

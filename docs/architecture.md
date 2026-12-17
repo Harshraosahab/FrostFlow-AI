@@ -1,82 +1,85 @@
 # FrostFlow AI Architecture
 
-This document describes the Part 1 foundation architecture of **FrostFlow AI** and outlines how future AI/ML and AWS modules fit into the design.
+This document describes the **Part 3** architecture of **FrostFlow AI**, integrating a persistent MongoDB database with the FastAPI backend and React dashboard, while outlining future AI/ML and AWS modules.
 
 ---
 
 ## 1. System Overview
 
-FrostFlow AI is organized as a decoupled web application:
+FrostFlow AI consists of:
 
-- **Frontend**: React + Vite single-page application using React Router, CSS Modules, and the Fetch API.
-- **Backend**: Python + FastAPI REST service using Pydantic schemas, modular routing, and Uvicorn.
-- **ML Workspace (`ml/`)**: Reserved for future Pandas, NumPy, and scikit-learn demand forecasting pipelines.
+- **Frontend (`frontend/`)**: React + Vite single-page application using React Router, CSS Modules, and a centralized Fetch API client connected to FastAPI endpoints.
+- **Backend (`backend/`)**: Python + FastAPI async REST service using Pydantic v2 schemas, PyMongo's official `AsyncMongoClient`, centralized exception handlers, and Uvicorn.
+- **Database (`MongoDB`)**: Persistent storage in database `frostflow_ai` (configurable via `DATABASE_NAME`) with collections `relief_requests`, `inventory`, and `allocations`.
+- **ML Workspace (`ml/`)**: Reserved for future Pandas, NumPy, and scikit-learn demand forecasting pipelines (Part 5).
 - **Infrastructure (`infrastructure/`)**: Reserved for future AWS serverless deployment configuration.
 
-In **Part 1**, only the core frontend shell, FastAPI health service, environment configuration, and automated backend test suite are implemented.
+---
+
+## 2. Backend & MongoDB Architecture (`backend/`)
+
+### Application Lifecycle & Connection Management
+- `app/main.py`: Uses FastAPI's async `lifespan` context manager to create a single application-scoped `DatabaseManager`, initialize the reusable `AsyncMongoClient`, verify/create collection indexes, and close the client cleanly on shutdown.
+- `app/core/config.py`: Loads `APP_NAME`, `APP_ENV`, `CORS_ORIGINS`, `MONGODB_URI`, `DATABASE_NAME`, and `MONGODB_CONNECT_TIMEOUT_MS` from environment variables or `backend/.env`. Supports both local MongoDB (`mongodb://localhost:27017`) and MongoDB Atlas (`mongodb+srv://...`).
+- `app/core/database.py`: Encapsulates `DatabaseManager`, `ping()` health checks, index creation (`ensure_indexes`), and the `get_database` FastAPI dependency. If MongoDB is unreachable, errors surface as structured HTTP `503 Service Unavailable` (`database_unavailable`) responses rather than failing silently.
+- `app/core/exceptions.py`: Centralized exception handling mapping `AppException`, HTTP errors, Pydantic validation errors, and unexpected exceptions to `ErrorResponse` JSON without exposing stack traces.
+
+### Collections & Indexes
+
+| Collection | Purpose | Indexes |
+| :--- | :--- | :--- |
+| `relief_requests` | Winter relief requests | `id` (unique), `status`, `priority`, `category` |
+| `inventory` | Warehouse supply stock | `id` (unique), `category` |
+| `allocations` | Allocation tracking links | `id` (unique), `request_id` |
+
+Public identifiers use UUID v4 strings (`id`) rather than exposing internal MongoDB `_id` ObjectIds.
+
+### Stock Availability Accounting
+Inventory records store:
+- `available_quantity`: Total physical stock currently on hand.
+- `reserved_quantity`: Subset of physical stock earmarked for allocations (`0 <= reserved_quantity <= available_quantity`).
+- `unreserved_quantity`: Computed as `available_quantity - reserved_quantity` so reserved stock is never counted twice.
+- `stock_status`: Derived from `unreserved_quantity` (`out_of_stock` at `0`, `low_stock` at `<= 100`, `in_stock` above `100`).
 
 ---
 
-## 2. Frontend Architecture (`frontend/`)
+## 3. Frontend Architecture (`frontend/`)
 
-The frontend separates UI presentation, routing, state hooks, and API transport:
-
-- `src/main.jsx`: Mounts the React root and loads global design tokens (`src/styles/tokens.css`) and base styles (`src/styles/global.css`).
-- `src/App.jsx`: Configures `BrowserRouter` routes (`/` and fallback `*`) and initializes the shared `useBackendHealth` hook.
-- `src/layouts/AppShell.jsx`: Provides the sticky application header, live backend connection status badge, responsive content container, and footer.
-- `src/pages/HomePage.jsx`: Displays the FrostFlow AI foundation overview, live backend connectivity panel, and planned capability roadmap.
-- `src/pages/NotFoundPage.jsx`: Handles unknown routes cleanly.
-- `src/hooks/useBackendHealth.js`: Manages asynchronous health polling, cancellation via `AbortController`, timestamps, and loading/connected/unavailable states.
-- `src/services/apiClient.js` & `src/services/healthService.js`: Centralized Fetch wrapper reading `VITE_API_BASE_URL` and normalizing HTTP/network errors into `ApiError`.
-
----
-
-## 3. Backend Architecture (`backend/`)
-
-The backend follows a layered FastAPI structure:
-
-- `app/main.py`: Application factory (`create_app`) configuring CORS middleware, exception handlers, and the `/api` router.
-- `app/core/config.py`: Loads `APP_NAME`, `APP_ENV`, and `CORS_ORIGINS` from environment variables (or `backend/.env` via `python-dotenv`).
-- `app/core/exceptions.py`: Registers centralized handlers for `AppException`, `StarletteHTTPException`, `RequestValidationError`, and unhandled exceptions so all errors return consistent JSON.
-- `app/schemas/`: Pydantic v2 response models (`HealthResponse`, `ErrorResponse`).
-- `app/services/health_service.py`: Business logic for constructing health payloads independently of FastAPI request objects.
-- `app/api/router.py` & `app/api/health.py`: Mounts `GET /api/health` under the `/api` prefix.
+- `src/services/apiClient.js`: Centralized Fetch API client reading `VITE_API_BASE_URL`, supporting query serialization, JSON requests/responses, timeouts, and normalized `ApiError` objects.
+- `src/services/`: Domain API modules (`healthService.js`, `requestsService.js`, `inventoryService.js`, `allocationsService.js`).
+- `src/hooks/useBackendHealth.js`: Polls `GET /api/health` and tracks both API availability and MongoDB status (`connected` / `disconnected`).
+- `src/pages/`:
+  - `OverviewPage.jsx`: Displays live database metrics, priority breakdown, recent requests, and inventory summary, paired with a clearly labeled sample demand trend preview.
+  - `ReliefRequestsPage.jsx`: Full CRUD (`GET`, `POST`, `PATCH`, `DELETE`) against `/api/requests` with server-side search, filters, and pagination.
+  - `InventoryPage.jsx`: Full CRUD against `/api/inventory` with search, location/category filtering, pagination, and stock validation.
+  - `ResourceAllocationPage.jsx`: Displays and stores allocation link records via `/api/allocations`, explicitly marked as awaiting Part 6 allocation optimization.
+  - `DemandAnalyticsPage.jsx`: Displays live request category/priority distributions alongside clearly labeled sample trend and regional summaries.
 
 ---
 
-## 4. API Communication & Data Flow (Part 1)
+## 4. Data Flow (Part 3)
 
 ```text
-Browser (React SPA @ http://localhost:5173)
+React SPA (http://localhost:5173)
   │
-  ├── useBackendHealth() calls fetchHealthStatus()
-  │     └── GET ${VITE_API_BASE_URL}/api/health
-  │
+  ├── src/services/*Service.js -> Fetch API -> ${VITE_API_BASE_URL}/api/*
   ▼
-FastAPI + Uvicorn (@ http://localhost:8000)
+FastAPI + Uvicorn (http://localhost:8000)
   │
-  ├── CORSMiddleware validates Origin
-  ├── api_router -> /api/health -> health_service.get_health_status()
-  └── Returns 200 OK: {"status": "healthy", "application": "FrostFlow AI"}
+  ├── Pydantic Schemas (input validation & response serialization)
+  ├── Service Layer (business rules, stock invariants, error mapping)
+  └── DatabaseManager (PyMongo AsyncMongoClient)
+  ▼
+MongoDB (frostflow_ai)
+  ├── relief_requests
+  ├── inventory
+  └── allocations
 ```
 
 ---
 
-## 5. Planned AI/ML Architecture (Future Phases)
+## 5. Planned Future Phases (Not Yet Implemented)
 
-*Not implemented in Part 1.*
-
-- **Emergency Request Classification**: Incoming relief requests will be categorized by urgency and supply type using structured inference via Amazon Bedrock alongside rule-based validation.
-- **Winter Relief Demand Forecasting**: Historical distribution logs and regional temperature forecasts will be processed with Pandas, NumPy, and scikit-learn to predict 7-day and 14-day demand across regions.
-- **Intelligent Resource Allocation**: Optimization logic will match forecasted demand and active requests against regional warehouse stock levels.
-
----
-
-## 6. Planned AWS Deployment Architecture (Future Phases)
-
-*Not provisioned in Part 1.*
-
-- **API Hosting**: AWS Lambda behind Amazon API Gateway (HTTP API) running the FastAPI application.
-- **Operational Data**: Amazon DynamoDB tables for relief requests, inventory items, and dispatch allocations.
-- **Model & Dataset Storage**: Amazon S3 buckets for training datasets and serialized forecasting artifacts.
-- **Automation & Alerts**: Amazon EventBridge for scheduled forecast recalculations and Amazon SNS for critical shortage or high-urgency dispatch notifications.
+- **AI/ML (Parts 4–5)**: Automated emergency request classification (Amazon Bedrock) and winter demand forecasting (Pandas, NumPy, scikit-learn).
+- **Intelligent Allocation (Part 6)**: Transactional multi-depot stock matching and automated stock reservation/deduction.
+- **AWS Deployment (Later Phases)**: AWS Lambda, Amazon API Gateway, Amazon DynamoDB / DocumentDB / S3, EventBridge, and SNS.

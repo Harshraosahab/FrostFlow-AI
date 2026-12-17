@@ -6,9 +6,9 @@
 
 ## 1. Project Overview
 
-FrostFlow AI is a full-stack web platform built to help winter relief organizations intake regional aid requests, forecast seasonal supply demand, manage relief inventory, and coordinate equitable resource allocation.
+FrostFlow AI is a full-stack web platform built to help winter relief organizations intake regional aid requests, manage relief inventory, track allocation records, and prepare for demand forecasting and intelligent dispatch.
 
-This repository currently contains **Part 1 (Foundation)** of a ten-part development roadmap.
+This repository currently contains **Part 3 (Backend Development and MongoDB Integration)** of a ten-part development roadmap.
 
 ---
 
@@ -18,19 +18,12 @@ During severe winter events, relief organizations face fragmented request intake
 
 ---
 
-## 3. Project Objectives
+## 3. Technology Stack
 
-1. Establish a clean, modular React + FastAPI architecture ready for iterative feature delivery.
-2. Provide reliable intake, classification, forecasting, inventory, and allocation workflows in upcoming phases.
-3. Integrate scikit-learn demand forecasting, Amazon Bedrock classification, and AWS serverless infrastructure in later development phases.
-
----
-
-## 4. Technology Stack
-
-### Implemented in Part 1
+### Implemented in Parts 1–3
 - **Frontend**: React, Vite, JavaScript, React Router, CSS Modules, Fetch API
-- **Backend**: Python, FastAPI, Pydantic, Uvicorn, python-dotenv, Pytest
+- **Backend**: Python, FastAPI, Pydantic, Uvicorn, PyMongo (`AsyncMongoClient`), python-dotenv, Pytest
+- **Database**: MongoDB (`frostflow_ai` database with `relief_requests`, `inventory`, and `allocations` collections)
 
 ### Planned for Future Phases
 - **AI / ML**: Pandas, NumPy, scikit-learn, Amazon Bedrock
@@ -38,7 +31,7 @@ During severe winter events, relief organizations face fragmented request intake
 
 ---
 
-## 5. Folder Structure
+## 4. Folder Structure
 
 ```text
 FrostFlow AI/
@@ -46,13 +39,14 @@ FrostFlow AI/
 │   ├── public/              # Static assets (favicon)
 │   ├── src/
 │   │   ├── assets/          # Brand mark SVG
-│   │   ├── components/      # Reusable UI components (Icons, StatusBadge)
+│   │   ├── components/      # Reusable UI components, tables, modals, SVG charts
+│   │   ├── data/            # Domain constants & sample analytics baseline series
 │   │   ├── hooks/           # Custom hooks (useBackendHealth)
-│   │   ├── layouts/         # Application shell layout
-│   │   ├── pages/           # Route views (HomePage, NotFoundPage)
-│   │   ├── services/        # Centralized Fetch API client & health service
-│   │   ├── styles/          # Design tokens and global styles
-│   │   ├── App.jsx          # Router and root state wiring
+│   │   ├── layouts/         # Responsive DashboardLayout
+│   │   ├── pages/           # Overview, ReliefRequests, Inventory, Allocation, Analytics
+│   │   ├── services/        # Centralized Fetch API client & domain API services
+│   │   ├── styles/          # Design tokens, global styles, workspace module CSS
+│   │   ├── App.jsx          # Router wiring
 │   │   └── main.jsx         # React entry point
 │   ├── .env.example
 │   ├── index.html
@@ -60,19 +54,19 @@ FrostFlow AI/
 │   └── vite.config.js
 ├── backend/
 │   ├── app/
-│   │   ├── api/             # FastAPI routers and health endpoint
-│   │   ├── core/            # Environment settings and exception handlers
-│   │   ├── schemas/         # Pydantic response schemas
-│   │   ├── services/        # Service-layer business logic
-│   │   └── main.py          # FastAPI app factory & CORS setup
-│   ├── tests/               # Pytest automated API tests
+│   │   ├── api/             # FastAPI routers (health, requests, inventory, allocations)
+│   │   ├── core/            # Config, MongoDB AsyncMongoClient lifecycle, error handlers
+│   │   ├── schemas/         # Pydantic v2 request/response models & stock validation
+│   │   ├── services/        # MongoDB service layer & error translation
+│   │   └── main.py          # FastAPI app factory, lifespan, CORS
+│   ├── tests/               # Pytest automated API & isolated DB test suite
 │   ├── .env.example
 │   └── requirements.txt
 ├── ml/                      # Reserved for future ML pipelines and datasets
 ├── infrastructure/          # Reserved for future AWS infrastructure definitions
 ├── docs/
-│   ├── architecture.md      # System architecture & planned AWS/ML design
-│   └── api-contracts.md     # API conventions, /api/health, and planned routes
+│   ├── architecture.md      # System & MongoDB architecture
+│   └── api-contracts.md     # Endpoint specifications & error conventions
 ├── .env.example
 ├── .gitignore
 └── README.md
@@ -80,9 +74,9 @@ FrostFlow AI/
 
 ---
 
-## 6. Environment Configuration
+## 5. Environment Configuration
 
-Copy the example environment files before starting the services (optional in local development, as sensible defaults are provided):
+Copy the example environment files before starting the services (or rely on local defaults during development):
 
 - **Frontend** (`frontend/.env`):
   ```env
@@ -93,13 +87,20 @@ Copy the example environment files before starting the services (optional in loc
   APP_NAME=FrostFlow AI
   APP_ENV=development
   CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+  MONGODB_URI=mongodb://localhost:27017
+  DATABASE_NAME=frostflow_ai
   ```
 
-Never commit `.env` files, API keys, or AWS credentials.
+Supports both local MongoDB (`mongodb://localhost:27017`) and MongoDB Atlas (`mongodb+srv://...`). Never commit `.env` files, database URIs with credentials, or API keys.
 
 ---
 
-## 7. Installation Instructions (Windows PowerShell)
+## 6. Installation & Startup Instructions (Windows PowerShell)
+
+### Prerequisites
+- Python 3.11+
+- Node.js 20+
+- MongoDB Community Server running locally on `localhost:27017` (or a MongoDB Atlas URI in `backend/.env`)
 
 ### Backend Setup
 
@@ -117,10 +118,6 @@ cd frontend
 npm install
 ```
 
----
-
-## 8. Running the Application (Windows PowerShell)
-
 ### Start the Backend
 
 ```powershell
@@ -129,7 +126,7 @@ cd backend
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The backend API will be available at `http://localhost:8000` (interactive OpenAPI docs at `http://localhost:8000/docs`).
+Interactive Swagger documentation is available at `http://localhost:8000/docs`.
 
 ### Start the Frontend
 
@@ -140,41 +137,36 @@ cd frontend
 npm run dev
 ```
 
-The frontend will be available at `http://localhost:5173`.
+Open `http://localhost:5173`.
 
 ---
 
-## 9. Testing & Verification
+## 7. Testing & Verification
 
 ### Automated Backend Tests
+
+Tests run against an isolated `frostflow_ai_test` database and do not modify `frostflow_ai`:
 
 ```powershell
 cd backend
 .\.venv\Scripts\Activate.ps1
-pytest
+pytest -v
 ```
 
-### Manual Health Endpoint Check
+### Manual Health Verification
 
 ```powershell
 Invoke-RestMethod -Uri http://localhost:8000/api/health
-```
-
-Expected response:
-
-```json
-{
-  "status": "healthy",
-  "application": "FrostFlow AI"
-}
+Invoke-RestMethod -Uri http://localhost:8000/api/health/db
 ```
 
 ---
 
-## 10. Current Development Status
+## 8. Current Development Status
 
-**Part 1 (Foundation) — Complete**
-- React + Vite frontend with React Router, centralized Fetch API client, and live backend health status UI.
-- FastAPI backend with modular structure, CORS configuration, structured exception handling, `GET /api/health`, and automated Pytest coverage.
-- Environment templates and architecture/API documentation.
+**Parts 1–3 — Complete**
+- React + Vite 5-page operations dashboard connected to FastAPI + MongoDB for Relief Requests, Inventory, Overview metrics, and Allocation record storage.
+- PyMongo `AsyncMongoClient` lifecycle management, collection indexes, stock invariant validation, and automated Pytest suite.
 
+**Upcoming Phases (Parts 4–10) — Planned (Not Yet Implemented)**
+- AI emergency classification, ML winter demand forecasting (trend chart and regional demand summary currently display clearly labeled sample data), intelligent transactional resource allocation, hotspot maps, and AWS deployment.

@@ -183,6 +183,82 @@
   gap: 8px;
 }
 
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.tableActionButton {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tableActionButton:hover {
+  background-color: var(--color-bg-subtle);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.tableDangerButton {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-surface);
+  color: var(--color-error-text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tableDangerButton:hover {
+  background-color: var(--color-error-bg);
+}
+
+.dangerButton {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--color-error-dot);
+  border-radius: var(--radius-md);
+  background-color: var(--color-error-dot);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dangerButton:hover:not(:disabled) {
+  background-color: var(--color-error-text);
+  border-color: var(--color-error-text);
+}
+
+.dangerButton:disabled,
+.primaryButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.formErrorBanner {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  color: var(--color-error-text);
+  font-size: 12.5px;
+}
+
 @media (max-width: 1080px) {
   .metricsGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -3,6 +3,7 @@ import styles from "./Charts.module.css";
 export function CategoryBreakdownChart({
   title = "Relief Category Distribution",
   subtitle = "Requested units by winter relief supply category",
+  tag = "Sample Data",
   items = [],
 }) {
   const maxUnits = Math.max(...items.map((item) => item.units), 1);
@@ -14,12 +15,15 @@ export function CategoryBreakdownChart({
           <h3 className={styles.chartTitle}>{title}</h3>
           <p className={styles.chartSubtitle}>{subtitle}</p>
         </div>
-        <span className={styles.sampleTag}>Sample Data</span>
+        {tag ? <span className={styles.sampleTag}>{tag}</span> : null}
       </div>
 
       <div className={styles.barList}>
         {items.map((item) => {
-          const widthPercent = Math.max(Math.round((item.units / maxUnits) * 100), 4);
+          const widthPercent =
+            item.units > 0
+              ? Math.max(Math.round((item.units / maxUnits) * 100), 4)
+              : 0;
           return (
             <div key={item.category} className={styles.barRow}>
               <div className={styles.barMeta}>

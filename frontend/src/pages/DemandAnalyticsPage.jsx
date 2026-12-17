@@ -1,18 +1,19 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DataTable } from "../components/DataTable";
 import { DemoNotice } from "../components/DemoNotice";
+import { ErrorState } from "../components/ErrorState";
 import { FilterDropdown } from "../components/FilterDropdown";
+import { LoadingState } from "../components/LoadingState";
 import { MetricCard } from "../components/MetricCard";
 import { CategoryBreakdownChart } from "../components/charts/CategoryBreakdownChart";
 import { DemandTrendChart } from "../components/charts/DemandTrendChart";
 import { PriorityBreakdownChart } from "../components/charts/PriorityBreakdownChart";
-import { useDemoOperations } from "../context/DemoOperationsContext";
+import { CATEGORY_OPTIONS, PRIORITY_OPTIONS } from "../data/constants";
 import {
   DEMO_DEMAND_TREND_SERIES,
   DEMO_LOCATION_DEMAND,
-  PRIORITY_LEVELS,
-  RELIEF_CATEGORIES,
 } from "../data/demoData";
+import { fetchRequests } from "../services/requestsService";
 import workspace from "../styles/Workspace.module.css";
 import styles from "./DemandAnalyticsPage.module.css";
 
@@ -29,7 +30,7 @@ const DATE_RANGE_FACTORS = {
 };
 
 const LOCATION_COLUMNS = [
-  { key: "location", header: "Location" },
+  { key: "location", header: "Location (Sample)" },
   {
     key: "requests",
     header: "Sample Requests",
@@ -40,7 +41,7 @@ const LOCATION_COLUMNS = [
   },
   {
     key: "totalUnits",
-    header: "Requested Units",
+    header: "Sample Units",
     align: "right",
     render: (row) => (
       <span className={workspace.numeric}>
@@ -60,63 +61,83 @@ const LOCATION_COLUMNS = [
 ];
 
 export function DemandAnalyticsPage() {
-  const { requests } = useDemoOperations();
+  const [liveRequests, setLiveRequests] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+
   const [dateRange, setDateRange] = useState("7d");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
+
+  const loadRequests = useCallback(async (signal) => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const payload = await fetchRequests({ limit: 100, offset: 0 }, { signal });
+      setLiveRequests(payload.items || []);
+    } catch (error) {
+      if (error.code === "request_aborted") {
+        return;
+      }
+      setLoadError(error.message || "Unable to load request breakdown.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadRequests(controller.signal);
+    return () => controller.abort();
+  }, [loadRequests]);
 
   const filteredRequests = useMemo(
     () =>
       categoryFilter === "ALL"
-        ? requests
-        : requests.filter((req) => req.category === categoryFilter),
-    [requests, categoryFilter]
+        ? liveRequests
+        : liveRequests.filter((req) => req.category === categoryFilter),
+    [liveRequests, categoryFilter]
   );
 
   const trendSeries = useMemo(() => {
     const baseSeries =
       DEMO_DEMAND_TREND_SERIES[dateRange] || DEMO_DEMAND_TREND_SERIES["7d"];
-    if (categoryFilter === "ALL") {
-      return baseSeries;
-    }
-    const categoryWeight = Math.max(
-      0.18,
-      filteredRequests.length / Math.max(requests.length, 1)
-    );
-    return baseSeries.map((point) => ({
-      ...point,
-      requests: Math.max(1, Math.round(point.requests * categoryWeight)),
-      units: Math.max(20, Math.round(point.units * categoryWeight)),
-    }));
-  }, [dateRange, categoryFilter, filteredRequests.length, requests.length]);
+    return baseSeries;
+  }, [dateRange]);
 
   const categoryBreakdown = useMemo(
     () =>
-      RELIEF_CATEGORIES.map((category) => {
-        const matching = requests.filter((req) => req.category === category);
+      CATEGORY_OPTIONS.map((cat) => {
+        const matching = liveRequests.filter(
+          (req) => req.category === cat.value
+        );
         const units = matching.reduce((sum, req) => sum + req.quantity, 0);
         return {
-          category,
+          category: cat.label,
           requests: matching.length,
           units,
         };
       }),
-    [requests]
+    [liveRequests]
   );
 
   const priorityBreakdown = useMemo(
     () =>
-      PRIORITY_LEVELS.map((level) => ({
-        label: level,
-        count: filteredRequests.filter((req) => req.priority === level).length,
+      PRIORITY_OPTIONS.map((opt) => ({
+        label: opt.label,
+        count: filteredRequests.filter((req) => req.priority === opt.value)
+          .length,
       })),
     [filteredRequests]
   );
 
   const locationSummary = useMemo(() => {
     const factor = DATE_RANGE_FACTORS[dateRange] || 1;
+    const selectedLabel =
+      CATEGORY_OPTIONS.find((opt) => opt.value === categoryFilter)?.label || "";
     return DEMO_LOCATION_DEMAND.filter(
       (loc) =>
-        categoryFilter === "ALL" || loc.primaryCategory === categoryFilter
+        categoryFilter === "ALL" ||
+        loc.primaryCategory.toLowerCase().includes(selectedLabel.toLowerCase())
     ).map((loc) => ({
       ...loc,
       requests: Math.round(loc.requests * factor),
@@ -133,18 +154,17 @@ export function DemandAnalyticsPage() {
       (sum, item) => sum + item.units,
       0
     );
-    const avgDailyRequests = Math.round(
-      totalTrendRequests / Math.max(trendSeries.length, 1)
+    const liveUnits = filteredRequests.reduce(
+      (sum, req) => sum + req.quantity,
+      0
     );
-    const topLocation = locationSummary[0]?.location || "All Regions";
-
     return {
+      liveRequestCount: filteredRequests.length,
+      liveUnits,
       totalTrendRequests,
       totalTrendUnits,
-      avgDailyRequests,
-      topLocation,
     };
-  }, [trendSeries, locationSummary]);
+  }, [trendSeries, filteredRequests]);
 
   return (
     <div className={workspace.page}>
@@ -152,21 +172,32 @@ export function DemandAnalyticsPage() {
         <div>
           <h2 className={workspace.heading}>Demand Analytics</h2>
           <p className={workspace.subheading}>
-            Explore historical sample winter relief demand patterns across
-            categories, priorities, and regions.
+            Inspect live request category/priority distributions alongside
+            sample historical demand trends.
           </p>
         </div>
       </div>
 
       <DemoNotice
-        title="Demonstration Analytics Only"
-        message="Charts and regional totals below are built from static sample data. These are not generated by a trained ML model—predictive demand forecasting will be implemented in Part 5."
+        title="Sample Forecast & Trend Analytics"
+        message="Category and priority distributions reflect live MongoDB requests. Time-series demand trends and regional summary tables remain static sample data—predictive ML forecasting will be implemented in Part 5."
       />
+
+      {isLoading ? (
+        <LoadingState message="Loading live request distributions..." />
+      ) : loadError ? (
+        <ErrorState
+          title="Unable to Load Live Request Distributions"
+          message={loadError}
+          actionLabel="Retry"
+          onRetry={() => loadRequests()}
+        />
+      ) : null}
 
       <section className={workspace.filterPanel} aria-label="Analytics filters">
         <div className={styles.filterGroup}>
           <label htmlFor="analytics-date-range" className={styles.filterLabel}>
-            Date range
+            Sample trend window
           </label>
           <select
             id="analytics-date-range"
@@ -187,7 +218,7 @@ export function DemandAnalyticsPage() {
           label="Category focus"
           value={categoryFilter}
           onChange={setCategoryFilter}
-          options={RELIEF_CATEGORIES}
+          options={CATEGORY_OPTIONS}
           allLabel="All categories"
         />
 
@@ -207,52 +238,54 @@ export function DemandAnalyticsPage() {
 
       <section className={workspace.metricsGrid} aria-label="Analytics summary">
         <MetricCard
-          label="Window Request Volume"
+          label="Stored Requests (Filtered)"
+          value={summaryStats.liveRequestCount}
+          caption="Live count from MongoDB"
+          tag="Live DB"
+        />
+        <MetricCard
+          label="Stored Requested Units"
+          value={summaryStats.liveUnits.toLocaleString()}
+          caption="Combined quantity in active filter"
+          tag="Live DB"
+        />
+        <MetricCard
+          label="Sample Window Requests"
           value={summaryStats.totalTrendRequests}
-          caption={`Sample total across selected window`}
+          caption="Sample baseline series total"
+          tag="Sample Data"
         />
         <MetricCard
-          label="Window Unit Volume"
+          label="Sample Window Units"
           value={summaryStats.totalTrendUnits.toLocaleString()}
-          caption="Sample relief units requested"
-        />
-        <MetricCard
-          label="Avg Requests / Interval"
-          value={summaryStats.avgDailyRequests}
-          caption="Descriptive sample average"
-        />
-        <MetricCard
-          label="Leading Sample Region"
-          value={summaryStats.topLocation.split(",")[0]}
-          caption="Highest demand in active filter"
+          caption="Sample baseline units total"
+          tag="Sample Data"
         />
       </section>
 
       <DemandTrendChart
-        title={`Demand Trend (${
+        title={`Demand Trend Baseline (${
           DATE_RANGE_OPTIONS.find((o) => o.value === dateRange)?.label || ""
         })`}
-        subtitle={
-          categoryFilter === "ALL"
-            ? "Sample request trajectory across all winter relief categories"
-            : `Sample request trajectory filtered to ${categoryFilter}`
-        }
+        subtitle="Sample baseline data awaiting Part 5 scikit-learn forecasting"
         data={trendSeries}
       />
 
       <section className={styles.twoColumnCharts}>
         <CategoryBreakdownChart
           title="Relief Category Distribution"
-          subtitle="Total sample units requested per supply category"
+          subtitle="Total requested units by category from MongoDB"
+          tag="Live DB"
           items={categoryBreakdown}
         />
         <PriorityBreakdownChart
           title="Priority Distribution"
           subtitle={
             categoryFilter === "ALL"
-              ? "Urgency breakdown across sample requests"
-              : `Urgency breakdown for ${categoryFilter}`
+              ? "Urgency breakdown across stored requests"
+              : "Urgency breakdown for selected category"
           }
+          tag="Live DB"
           items={priorityBreakdown}
         />
       </section>
@@ -261,11 +294,10 @@ export function DemandAnalyticsPage() {
         <div className={workspace.sectionHeader}>
           <div>
             <h3 className={workspace.sectionTitle}>
-              Location-Wise Demand Summary
+              Location-Wise Demand Summary (Sample Data)
             </h3>
             <p className={workspace.sectionSubtitle}>
-              Regional breakdown using demonstration figures scaled to selected
-              window
+              Sample regional overview scaled to selected trend window
             </p>
           </div>
         </div>
@@ -273,8 +305,8 @@ export function DemandAnalyticsPage() {
         <DataTable
           columns={LOCATION_COLUMNS}
           rows={locationSummary}
-          emptyTitle="No regional summary matches selected category"
-          emptyDescription="Choose All categories to inspect demand across every demonstration region."
+          emptyTitle="No sample regional summary matches selected category"
+          emptyDescription="Choose All categories to inspect the sample regional demand table."
           emptyActionLabel="Show all categories"
           onEmptyAction={() => setCategoryFilter("ALL")}
         />
