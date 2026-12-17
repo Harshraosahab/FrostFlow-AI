@@ -1,0 +1,35 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# ML artifacts (local datasets and trained models)
+ml/data/*.csv
+ml/data/*.parquet
+ml/models/*.pkl
+ml/models/*.joblib
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
