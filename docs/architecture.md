@@ -146,6 +146,22 @@ MongoDB (frostflow_ai)
 
 ---
 
-## 9. Planned Future Phases (Not Yet Implemented)
+## 9. AWS Integration Foundation & S3 Cloud Snapshots (Parts 8.1–8.2)
 
-- **NGO Operations Extensions, Notifications & AWS Deployment (Parts 8–10)**: AWS Lambda, Amazon API Gateway, Amazon DynamoDB / DocumentDB / S3, EventBridge, and SNS.
+- **Centralized Integration Module (`backend/app/integrations/aws/`)**:
+  - `aws_config.py`: Typed `AWSConfig` dataclass reading `AWS_INTEGRATION_ENABLED` (default `false`), `AWS_REGION`, `AWS_PROFILE`, `AWS_S3_BUCKET`, and `AWS_SNS_TOPIC_ARN` via `app.core.config.Settings`. Validates formats without exposing secret values.
+  - `aws_session.py`: Lazy `AWSSessionManager` using `boto3.Session` and the standard AWS credential provider chain with optional named profile support and test injection. Never imports or initializes `boto3` when disabled.
+  - `aws_health.py`: Reports non-sensitive integration readiness without asserting unverified S3/SNS/Lambda connectivity or performing expensive network calls on every status check.
+  - `s3_service.py`: Reuses `AWSSessionManager` to upload private, default-encrypted JSON snapshots under `snapshots/raw/YYYY/MM/DD/<snapshot-id>.json`, check object existence, retrieve validated snapshots by ID, and paginate metadata-only listings without downloading objects.
+  - `exceptions.py`: Typed `AppException` subclasses and sanitized `translate_aws_error()` helper integrated with existing FastAPI error handling.
+- **Anonymized Snapshot Service (`backend/app/services/cloud_snapshot_service.py`)**:
+  - Aggregates existing demand, forecasting, priority, and geographic intelligence outputs while enforcing recursive privacy validation that blocks PII, request IDs, MongoDB `_id`, descriptions, tokens, and exact coordinates.
+  - Preserves explicit live vs. demonstration separation (demo snapshots omit geographic aggregates and live warehouse comparisons).
+- **Cloud API & Frontend**: `GET /api/cloud/status`, `POST /api/cloud/snapshots`, `GET /api/cloud/snapshots`, `GET /api/cloud/snapshots/{snapshot_id}` paired with the `/cloud` **Cloud Snapshots** page (`frontend/src/pages/CloudSnapshotsPage.jsx`).
+- See [aws-integration.md](aws-integration.md) for S3 bucket setup, snapshot schema, Windows AWS CLI setup, and security details.
+
+---
+
+## 10. Planned Future Phases (Not Yet Implemented)
+
+- **AWS Service Integrations & Deployment (Parts 8.3–10)**: Amazon SNS notifications, AWS Lambda, Amazon API Gateway, Amazon DynamoDB / DocumentDB, EventBridge, and Amazon Bedrock. The project is not yet deployed to AWS.

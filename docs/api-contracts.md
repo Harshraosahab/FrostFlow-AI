@@ -230,6 +230,79 @@ All handled errors return `ErrorResponse`:
 
 ---
 
-## 10. Planned Endpoints (Future Phases — Not Implemented)
+## 10. Cloud Status & S3 Snapshot Endpoints (`/api/cloud`) — Parts 8.1 & 8.2
 
-- Notification, reporting, and AWS event-driven endpoints (Parts 8–10)
+### `GET /api/cloud/status` (`200 OK`)
+Reports non-sensitive AWS integration readiness, configuration completeness, credential availability, and per-service configuration state without performing expensive cloud calls or exposing secrets.
+- Returns `200 OK` with `"enabled": false` and `"status": "disabled"` when `AWS_INTEGRATION_ENABLED=false` (default).
+- Never reports `s3`, `sns`, or `lambda` as `connected` solely because configuration values are present.
+- Does not expose credentials, tokens, profile names, bucket names, SNS ARNs, or account IDs.
+
+Example (default local development with AWS integration disabled):
+```json
+{
+  "enabled": false,
+  "status": "disabled",
+  "region": null,
+  "profile_configured": false,
+  "configuration_complete": true,
+  "configuration_issues": [],
+  "credentials_available": null,
+  "credentials_check": "not_performed",
+  "connectivity_verified": false,
+  "services": {
+    "s3": { "configured": false, "status": "disabled", "checked": false, "message": "AWS integration is disabled." },
+    "sns": { "configured": false, "status": "disabled", "checked": false, "message": "AWS integration is disabled." },
+    "lambda": { "configured": false, "status": "disabled", "checked": false, "message": "AWS integration is disabled." }
+  },
+  "checks_not_performed": [
+    "credentials",
+    "sts_identity",
+    "s3_connectivity",
+    "sns_connectivity",
+    "lambda_deployment"
+  ],
+  "message": "AWS integration is disabled. Local development runs without AWS credentials."
+}
+```
+
+### `POST /api/cloud/snapshots` (`201 Created` | `403` | `422` | `500` | `502` | `503`)
+Generates an anonymized, schema- and privacy-validated analytics snapshot and uploads it privately to Amazon S3 under `snapshots/raw/YYYY/MM/DD/<snapshot-id>.json`.
+- **Body** (optional; extra fields such as `bucket` or `object_key` are rejected with `422`):
+  ```json
+  { "source": "live", "history_days": 30 }
+  ```
+- **Response (`201 Created`)**: `snapshot_id`, `object_key`, `created_at`, `uploaded_at`, `schema_version`, `data_source`, `is_demonstration_data`, `status: "uploaded"`, `size_bytes`, `etag`, `server_side_encryption`, `message`.
+- Returns `503 aws_integration_disabled` when AWS integration is disabled, and `500 aws_s3_bucket_missing` when `AWS_S3_BUCKET` is unset.
+
+### `GET /api/cloud/snapshots` (`200 OK` | `403` | `500` | `502` | `503`)
+Lists recent raw snapshot metadata from S3 without downloading object bodies.
+- **Query params**: `limit` (`1–100`, default `20`), `continuation_token` (optional pagination token).
+- **Response**: `{ "items": [{ "snapshot_id", "object_key", "created_at", "last_modified", "size_bytes", "etag", "data_source" }], "count", "next_token", "truncated" }`.
+
+### `GET /api/cloud/snapshots/{snapshot_id}` (`200 OK` | `400` | `403` | `404` | `500` | `502` | `503`)
+Validates `snapshot_id` (`snap-YYYYMMDDTHHMMSSZ-<12-hex>`), retrieves the JSON object from its canonical UTC raw snapshot path, and validates it against `AnalyticsSnapshot`.
+- Returns `400 aws_invalid_snapshot_id` for invalid IDs / traversal attempts.
+- Returns `404 aws_s3_object_not_found` when the snapshot does not exist.
+
+### `GET /api/cloud/snapshots/{snapshot_id}/processed` (`200 OK` | `400` | `403` | `404` | `500` | `502` | `503`)
+Validates `snapshot_id` and retrieves the Lambda-processed analytics result from `snapshots/processed/<snapshot-id>.json`.
+- Returns `404 aws_processed_snapshot_not_found` when processing has not produced a result yet.
+- Returns `502 aws_processed_snapshot_invalid` if the stored JSON fails schema or ownership (`snapshot_id` / `source_object_key`) validation.
+
+### `GET /api/cloud/snapshots/{snapshot_id}/processing-status` (`200 OK` | `400` | `403` | `404` | `500` | `502` | `503`)
+Checks whether Lambda processing has completed for `snapshot_id`.
+- Returns `200 OK` with `"processing_status": "pending"` when the raw snapshot exists without a processed result.
+- Returns `200 OK` with `"processing_status": "completed"` only when a valid processed output exists.
+- Returns `200 OK` with `"processing_status": "failed"` when a processed object exists but failed validation or reported failure.
+- Returns `404 aws_s3_object_not_found` when neither raw nor processed snapshot exists.
+
+### `GET /api/cloud/notifications/status` (`200 OK`)
+Reports non-sensitive Amazon SNS email notification configuration status (never exposes the topic ARN, credentials, or account IDs).
+- **Response**: `{ "aws_enabled": bool, "sns_enabled": bool, "topic_configured": bool, "topic_arn_valid": bool, "notification_capability": "disabled" | "misconfigured" | "configured_unverified", "region": string | null, "configuration_issues": string[], "message": string }`.
+
+---
+
+## 11. Planned Endpoints (Future Phases — Not Implemented)
+
+- Advanced alerting, reporting, and AWS deployment extensions (Parts 8.5–10)

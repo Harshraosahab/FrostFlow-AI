@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { useBackendHealth } from "./hooks/useBackendHealth";
 import { DashboardLayout } from "./layouts/DashboardLayout";
+import { CloudSnapshotsPage } from "./pages/CloudSnapshotsPage";
 import { DemandAnalyticsPage } from "./pages/DemandAnalyticsPage";
 import { GeographicIntelligencePage } from "./pages/GeographicIntelligencePage";
 import { InventoryPage } from "./pages/InventoryPage";
@@ -22,6 +23,7 @@ const ROUTE_META = {
     title: "Geographic Intelligence",
     breadcrumb: "Geographic Intelligence",
   },
+  "/cloud": { title: "Cloud Snapshots", breadcrumb: "Cloud Snapshots" },
 };
 
 function AppRoutes() {
@@ -48,6 +50,7 @@ function AppRoutes() {
         <Route path="/allocation" element={<ResourceAllocationPage />} />
         <Route path="/analytics" element={<DemandAnalyticsPage />} />
         <Route path="/geo" element={<GeographicIntelligencePage />} />
+        <Route path="/cloud" element={<CloudSnapshotsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </DashboardLayout>

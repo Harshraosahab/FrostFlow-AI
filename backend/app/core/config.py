@@ -4,11 +4,15 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Optional
 
 from dotenv import load_dotenv
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(BACKEND_DIR / ".env")
+
+_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
+_FALSE_VALUES = frozenset({"0", "false", "no", "off"})
 
 
 def _parse_origins(raw_origins: str) -> list[str]:
@@ -24,6 +28,26 @@ def _parse_int_env(name: str, default: int, minimum: int = 0) -> int:
         return max(minimum, int(raw))
     except ValueError:
         return default
+
+
+def _parse_bool_env(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    normalized = raw.strip().lower()
+    if normalized in _TRUE_VALUES:
+        return True
+    if normalized in _FALSE_VALUES:
+        return False
+    return default
+
+
+def _parse_optional_str_env(name: str) -> Optional[str]:
+    raw = os.getenv(name)
+    if raw is None:
+        return None
+    stripped = raw.strip()
+    return stripped or None
 
 
 @dataclass(frozen=True)
@@ -46,6 +70,12 @@ class Settings:
     nominatim_user_agent: str = "FrostFlowAI/0.7 (humanitarian-winter-relief-platform)"
     geo_hotspot_min_requests: int = 2
     geo_hotspot_score_threshold: float = 45.0
+    aws_integration_enabled: bool = False
+    aws_region: Optional[str] = None
+    aws_profile: Optional[str] = None
+    aws_s3_bucket: Optional[str] = None
+    aws_sns_enabled: bool = False
+    aws_sns_topic_arn: Optional[str] = None
 
 
 @lru_cache
@@ -90,4 +120,12 @@ def get_settings() -> Settings:
         geo_hotspot_score_threshold=float(
             os.getenv("GEO_HOTSPOT_SCORE_THRESHOLD", "45.0")
         ),
+        aws_integration_enabled=_parse_bool_env(
+            "AWS_INTEGRATION_ENABLED", default=False
+        ),
+        aws_region=_parse_optional_str_env("AWS_REGION"),
+        aws_profile=_parse_optional_str_env("AWS_PROFILE"),
+        aws_s3_bucket=_parse_optional_str_env("AWS_S3_BUCKET"),
+        aws_sns_enabled=_parse_bool_env("AWS_SNS_ENABLED", default=False),
+        aws_sns_topic_arn=_parse_optional_str_env("AWS_SNS_TOPIC_ARN"),
     )

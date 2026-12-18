@@ -45,6 +45,16 @@ const STATUS_VARIANTS = {
   potential_shortage: { label: "Potential Shortage", tone: "error" },
   sufficient: { label: "Sufficient", tone: "success" },
   supply_info_unavailable: { label: "Supply Unavailable", tone: "neutral" },
+
+  disabled: { label: "Disabled", tone: "neutral" },
+  misconfigured: { label: "Misconfigured", tone: "error" },
+  credentials_missing: { label: "Credentials Missing", tone: "warning" },
+  configured_unverified: { label: "Configured (Unverified)", tone: "info" },
+  not_configured: { label: "Not Configured", tone: "neutral" },
+  not_checked: { label: "Not Checked", tone: "neutral" },
+  uploaded: { label: "Uploaded", tone: "success" },
+  processing: { label: "Processing", tone: "info" },
+  completed: { label: "Completed", tone: "success" },
 };
 
 export function StatusBadge({ status, labelOverride }) {

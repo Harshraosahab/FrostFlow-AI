@@ -2,9 +2,11 @@
 
 This directory will hold infrastructure-as-code definitions and deployment configuration for later phases of FrostFlow AI.
 
-## Current Status (Part 1)
+## Current Status (Part 8.3)
 
-No AWS resources are provisioned or configured in Part 1. The application runs locally on Windows using Uvicorn and Vite.
+- **AWS integration foundation & S3 snapshot storage** are implemented in `backend/app/integrations/aws/`.
+- **AWS Lambda snapshot processor** (`frostflow-snapshot-processor`, Python 3.13) is implemented locally under [`infrastructure/lambda/snapshot_processor/`](./lambda/snapshot_processor/README.md) with least-privilege IAM policy templates and unit tests. It has **not** yet been deployed to AWS.
+- See [docs/aws-integration.md](../docs/aws-integration.md) for environment variables, credential provider chain behavior, and local Windows setup.
 
 ## Planned AWS Target Architecture (Future Phases)
 
