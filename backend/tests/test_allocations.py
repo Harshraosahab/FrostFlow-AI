@@ -66,7 +66,7 @@ def test_create_and_retrieve_allocation_without_stock_deduction(
     assert created_alloc["request_id"] == request_doc["id"]
     assert created_alloc["inventory_id"] == inventory_doc["id"]
 
-    # Part 3 basic creation must not reserve inventory stock automatically.
+    # Basic allocation record creation must not reserve inventory stock automatically.
     refreshed_inventory = client.get(f"/api/inventory/{inventory_doc['id']}").json()
     assert refreshed_inventory["available_quantity"] == 300
     assert refreshed_inventory["reserved_quantity"] == 0

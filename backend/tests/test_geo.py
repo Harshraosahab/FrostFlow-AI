@@ -1,4 +1,4 @@
-"""Automated tests for Part 7 geographic intelligence, hotspot scoring, and geocoding."""
+"""Automated tests for geographic intelligence, hotspot scoring, and geocoding."""
 
 from datetime import date, datetime, timedelta, timezone
 from typing import Any

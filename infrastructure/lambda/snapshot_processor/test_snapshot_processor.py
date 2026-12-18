@@ -317,7 +317,7 @@ def test_demo_snapshot_marks_geographic_unavailable_not_zero() -> None:
     assert "geographic_aggregates" in geo["unavailable_sections"]
 
 
-# --- Part 8.4: SNS Email Notification Integration Tests ---
+# --- SNS Email Notification Integration Tests ---
 
 
 class _FakeSNS:

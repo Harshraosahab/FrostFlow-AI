@@ -1,6 +1,6 @@
 # FrostFlow AI API Contracts
 
-This document defines the HTTP conventions, implemented endpoints in **Part 3**, error formats, and planned endpoints for upcoming phases.
+This document defines the HTTP conventions, implemented REST endpoints, and structured error formats for **FrostFlow AI**.
 
 Interactive OpenAPI / Swagger documentation is served automatically at `/docs`.
 
@@ -96,9 +96,9 @@ Deletes an inventory item and returns `{"deleted": true, "id": "..."}`.
 
 ---
 
-## 5. Allocation Endpoints (`/api/allocations`) — Parts 3 & 6
+## 5. Allocation Endpoints (`/api/allocations`)
 
-Lifecycle statuses: `"recommended" | "reserving" | "reserved" | "failed" | "releasing" | "released"` (plus Part 3 `"pending" | "approved" | "cancelled"`).
+Lifecycle statuses: `"recommended" | "reserving" | "reserved" | "failed" | "releasing" | "released"` (plus legacy record statuses `"pending" | "approved" | "cancelled"`).
 
 ### `POST /api/allocations/recommend` (`200 OK` | `404` | `503`)
 Read-only deterministic evaluation of eligible requests against unreserved inventory (`{"request_id": "..."}` optional). Returns `score`, `score_breakdown`, `allocation_status` (`recommended | insufficient_stock | already_allocated | not_eligible`), and `explanation` without reserving stock.
@@ -110,7 +110,7 @@ Requires `confirm: true` and `idempotency_key` (body or `Idempotency-Key` header
 Releases stock from a `reserved` allocation back to unreserved inventory (`status: "released"`), preventing double-release while retaining audit history.
 
 ### `POST /api/allocations` (`201 Created` | `404` | `409` | `422`)
-Part 3 basic allocation link storage without stock deduction.
+Basic allocation link storage without stock deduction.
 
 ### `GET /api/allocations` (`200 OK`)
 Lists allocation records with optional `request_id`, `inventory_id`, `status`, `limit`, and `offset`.
@@ -120,7 +120,7 @@ Retrieves a single allocation record by `id`.
 
 ---
 
-## 6. AI Classification Endpoints (`/api/ai`) — Part 4
+## 6. AI Classification Endpoints (`/api/ai`)
 
 ### `POST /api/ai/classify` (`200 OK` | `422`)
 Analyzes an unstructured relief request message without writing to the database.
@@ -178,7 +178,7 @@ Classifies the message, validates required fields (accepting optional reviewed o
 
 ---
 
-## 7. Demand Analytics & Forecasting Endpoints (`/api/analytics`) — Part 5
+## 7. Demand Analytics & Forecasting Endpoints (`/api/analytics`)
 
 Query parameter `source` accepts `"live"` (default, reads MongoDB `relief_requests`) or `"demo"` (isolated 28-day in-memory demonstration dataset).
 
@@ -195,7 +195,7 @@ Returns executive forecast summary: `total_historical_demand`, `total_predicted_
 
 ---
 
-## 8. Geographic Intelligence & Relief Map Endpoints (`/api/geo`) — Part 7
+## 8. Geographic Intelligence & Relief Map Endpoints (`/api/geo`)
 
 All five `GET` endpoints support optional query filters: `start_date` (`YYYY-MM-DD`), `end_date` (`YYYY-MM-DD`), `priority`, `category`, `location` (case-insensitive substring), and `status`.
 
@@ -230,7 +230,7 @@ All handled errors return `ErrorResponse`:
 
 ---
 
-## 10. Cloud Status & S3 Snapshot Endpoints (`/api/cloud`) — Parts 8.1 & 8.2
+## 10. Cloud Status, S3 Snapshots & Notifications (`/api/cloud`)
 
 ### `GET /api/cloud/status` (`200 OK`)
 Reports non-sensitive AWS integration readiness, configuration completeness, credential availability, and per-service configuration state without performing expensive cloud calls or exposing secrets.
@@ -303,6 +303,6 @@ Reports non-sensitive Amazon SNS email notification configuration status (never 
 
 ---
 
-## 11. Planned Endpoints (Future Phases — Not Implemented)
+## 11. Planned Endpoints (Not Yet Implemented)
 
-- Advanced alerting, reporting, and AWS deployment extensions (Parts 8.5–10)
+- Advanced alerting, reporting, and full-stack AWS deployment endpoints

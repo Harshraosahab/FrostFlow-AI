@@ -1,8 +1,8 @@
-# AWS Integration Foundation, S3 Snapshots, Lambda & SNS (Parts 8.1–8.4)
+# AWS Cloud Integration: S3 Snapshots, Lambda Processing & SNS Notifications
 
-This document describes the **Part 8.1** AWS integration foundation, **Part 8.2** Amazon S3 anonymized cloud snapshot storage, **Part 8.3** AWS Lambda snapshot processing pipeline, and **Part 8.4** Amazon SNS email notifications for **FrostFlow AI**.
+This document describes the centralized AWS cloud integration, Amazon S3 anonymized snapshot storage, AWS Lambda snapshot processing pipeline, and Amazon SNS email notifications for **FrostFlow AI**.
 
-> **Important:** The FastAPI backend is **not deployed to AWS**, and **SNS email notifications have not been configured or verified against a live SNS topic/email subscription yet**. All email subscriptions remain in `PendingConfirmation` until the recipient clicks the confirmation link sent by AWS. Local development and automated tests run cleanly with mocked AWS clients.
+> **Verification status:** S3 snapshot storage, Lambda snapshot processing, and SNS email notification on **successful** processing have been verified against live AWS resources. **Failure email notifications have not been verified live**, and the FastAPI backend and React frontend are **not deployed to AWS**. Automated repository tests run offline using mocked AWS clients. Keep account IDs, bucket names, topic ARNs, credentials, and personal emails out of public documentation.
 
 ---
 
@@ -33,6 +33,7 @@ AWS_INTEGRATION_ENABLED=false
 AWS_REGION=ap-south-1
 AWS_PROFILE=
 AWS_S3_BUCKET=
+AWS_SNS_ENABLED=false
 AWS_SNS_TOPIC_ARN=
 ```
 
@@ -41,8 +42,9 @@ AWS_SNS_TOPIC_ARN=
 | `AWS_INTEGRATION_ENABLED` | `false` | Optional (defaults to `false`) | Master toggle controlling whether AWS integration is active. |
 | `AWS_REGION` | Unset (`None`) | **Yes** | Target AWS region identifier (for example `ap-south-1`). |
 | `AWS_PROFILE` | Unset (`None`) | No | Optional named AWS CLI profile for local Windows development. |
-| `AWS_S3_BUCKET` | Unset (`None`) | No | Optional S3 bucket name for a future S3 integration stage. |
-| `AWS_SNS_TOPIC_ARN` | Unset (`None`) | No | Optional SNS topic ARN for a future SNS integration stage. |
+| `AWS_S3_BUCKET` | Unset (`None`) | No | Optional private S3 bucket name for anonymized analytics snapshots. |
+| `AWS_SNS_ENABLED` | `false` | No | Toggle controlling whether Amazon SNS email notifications are active. |
+| `AWS_SNS_TOPIC_ARN` | Unset (`None`) | When `AWS_SNS_ENABLED=true` | Optional SNS topic ARN for processing completion and failure alerts. |
 
 Never place AWS access keys, secret keys, or session tokens in frontend environment files (`frontend/.env`) or commit local `.env` / credential files to Git.
 
@@ -68,25 +70,25 @@ Never place AWS access keys, secret keys, or session tokens in frontend environm
 2. Shared credential file (`%USERPROFILE%\.aws\credentials`)
 3. AWS config file (`%USERPROFILE%\.aws\config`) / named profile (`AWS_PROFILE`)
 4. AWS IAM Identity Center (SSO) token cache
-5. IAM role credentials (EC2/ECS/Lambda execution role when deployed in future phases)
+5. IAM role credentials (EC2/ECS/Lambda execution role when deployed in AWS)
 
 ---
 
 ## 5. Configuring an AWS CLI Profile on Windows (PowerShell)
 
-For local development against an AWS sandbox account in future stages, configure a named profile using the AWS CLI v2 rather than storing keys inside the repository:
+For local development against an AWS sandbox account, configure a named profile using the AWS CLI v2 rather than storing keys inside the repository:
 
 ```powershell
 # Verify AWS CLI is installed
 aws --version
 
 # Create a named profile (stores credentials outside the repo in %USERPROFILE%\.aws\)
-aws configure --profile frostflow-dev
+aws configure --profile <YOUR_AWS_PROFILE>
 # Default region name: ap-south-1
 # Default output format: json
 
 # Optional: verify identity manually
-aws sts get-caller-identity --profile frostflow-dev
+aws sts get-caller-identity --profile <YOUR_AWS_PROFILE>
 ```
 
 Then set only the profile **name** in `backend/.env`:
@@ -94,16 +96,16 @@ Then set only the profile **name** in `backend/.env`:
 ```env
 AWS_INTEGRATION_ENABLED=true
 AWS_REGION=ap-south-1
-AWS_PROFILE=frostflow-dev
+AWS_PROFILE=<YOUR_AWS_PROFILE>
 ```
 
-If you use AWS IAM Identity Center (SSO), use `aws configure sso --profile frostflow-dev` and `aws sso login --profile frostflow-dev`.
+If you use AWS IAM Identity Center (SSO), use `aws configure sso --profile <YOUR_AWS_PROFILE>` and `aws sso login --profile <YOUR_AWS_PROFILE>`.
 
 ---
 
 ## 6. Running Without AWS Credentials
 
-No AWS account, credentials, Docker, or WSL are required to develop or test Parts 1–8.1:
+No AWS account, credentials, Docker, or WSL are required to develop or test the local platform:
 
 ```powershell
 # Backend
@@ -131,7 +133,7 @@ pytest -v
 
 ---
 
-## 8. Amazon S3 Anonymized Analytics Snapshots (Part 8.2)
+## 8. Amazon S3 Anonymized Analytics Snapshots
 
 ### Module Layout
 - `backend/app/integrations/aws/s3_service.py`: Reuses `AWSSessionManager` for lazy `boto3` S3 client access, validating `AWS_S3_BUCKET`, generating UTC snapshot IDs/keys, uploading private JSON snapshots, checking object existence, retrieving snapshots by validated ID, and paginating metadata-only listings (`list_objects_v2`).
@@ -178,8 +180,8 @@ Explicitly excluded fields: `requester_name`, `phone`, `phone_number`, `email`, 
    ```env
    AWS_INTEGRATION_ENABLED=true
    AWS_REGION=ap-south-1
-   AWS_PROFILE=frostflow-dev
-   AWS_S3_BUCKET=your-private-frostflow-bucket
+   AWS_PROFILE=<YOUR_AWS_PROFILE>
+   AWS_S3_BUCKET=<YOUR_PRIVATE_S3_BUCKET>
    ```
 
 ### Windows PowerShell Examples
@@ -204,11 +206,11 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/cloud/snapshots/snap-20261218T
 
 ---
 
-## 9. AWS Lambda Snapshot Processor (Part 8.3)
+## 9. AWS Lambda Snapshot Processor
 
 An independently deployable Python 3.13 Lambda package lives at [`infrastructure/lambda/snapshot_processor/`](../infrastructure/lambda/snapshot_processor/README.md).
 
-- **Trigger (not yet deployed)**: S3 `ObjectCreated:*` strictly filtered to prefix `snapshots/raw/` and suffix `.json` (never on `snapshots/processed/`).
+- **Trigger**: S3 `ObjectCreated:*` strictly filtered to prefix `snapshots/raw/` and suffix `.json` (never on `snapshots/processed/`).
 - **Output**: `snapshots/processed/<snapshot-id>.json` (`application/json`, bucket default encryption, never overwriting raw objects).
 - **Backend Endpoints**:
   - `GET /api/cloud/snapshots/{snapshot_id}/processing-status` — Honest `pending` / `completed` / `failed` status (`404` when raw snapshot itself does not exist).
@@ -217,7 +219,7 @@ An independently deployable Python 3.13 Lambda package lives at [`infrastructure
 
 ---
 
-## 10. Amazon SNS Email Notifications (Part 8.4)
+## 10. Amazon SNS Email Notifications
 
 SNS email alerts notify NGO operators when Lambda snapshot processing completes or fails. SNS is **disabled by default** (`AWS_SNS_ENABLED=false`).
 
@@ -231,9 +233,9 @@ AWS_SNS_TOPIC_ARN=
 ### 2. Create the SNS Topic (Mumbai `ap-south-1`)
 ```powershell
 aws sns create-topic `
-  --name frostflow-snapshot-notifications `
+  --name <TOPIC_NAME> `
   --region ap-south-1 `
-  --profile frostflow-dev
+  --profile <YOUR_AWS_PROFILE>
 ```
 Save the returned `TopicArn` (`arn:aws:sns:ap-south-1:<ACCOUNT_ID>:frostflow-snapshot-notifications`).
 - **Topic type**: Standard (required for email subscriptions).
@@ -243,11 +245,11 @@ Save the returned `TopicArn` (`arn:aws:sns:ap-south-1:<ACCOUNT_ID>:frostflow-sna
 ### 3. Subscribe an Operator Email
 ```powershell
 aws sns subscribe `
-  --topic-arn arn:aws:sns:ap-south-1:<ACCOUNT_ID>:frostflow-snapshot-notifications `
+  --topic-arn arn:aws:sns:ap-south-1:<ACCOUNT_ID>:<TOPIC_NAME> `
   --protocol email `
   --notification-endpoint operator@example.org `
   --region ap-south-1 `
-  --profile frostflow-dev
+  --profile <YOUR_AWS_PROFILE>
 ```
 
 ### 4. Confirm the Email Subscription
@@ -256,9 +258,9 @@ aws sns subscribe `
 Verify subscription state:
 ```powershell
 aws sns list-subscriptions-by-topic `
-  --topic-arn arn:aws:sns:ap-south-1:<ACCOUNT_ID>:frostflow-snapshot-notifications `
+  --topic-arn arn:aws:sns:ap-south-1:<ACCOUNT_ID>:<TOPIC_NAME> `
   --region ap-south-1 `
-  --profile frostflow-dev
+  --profile <YOUR_AWS_PROFILE>
 ```
 
 ### 5. Lambda Environment Variables
@@ -266,14 +268,14 @@ Update `frostflow-snapshot-processor` (keep existing `SNAPSHOT_BUCKET` and `LOG_
 ```powershell
 aws lambda update-function-configuration `
   --function-name frostflow-snapshot-processor `
-  --environment "Variables={SNAPSHOT_BUCKET=frostflow-ai-snapshots-365409,LOG_LEVEL=INFO,AWS_SNS_ENABLED=true,AWS_SNS_TOPIC_ARN=arn:aws:sns:ap-south-1:<ACCOUNT_ID>:frostflow-snapshot-notifications}" `
+  --environment "Variables={SNAPSHOT_BUCKET=<YOUR_PRIVATE_S3_BUCKET>,LOG_LEVEL=INFO,AWS_SNS_ENABLED=true,AWS_SNS_TOPIC_ARN=arn:aws:sns:ap-south-1:<ACCOUNT_ID>:<TOPIC_NAME>}" `
   --region ap-south-1 `
-  --profile frostflow-dev
+  --profile <YOUR_AWS_PROFILE>
 ```
 Also include `notifier.py` when zipping the Lambda deployment package!
 
 ### 6. Least-Privilege IAM Publishing Policy
-Attach [`infrastructure/lambda/snapshot_processor/iam/sns-publish-policy.json`](../infrastructure/lambda/snapshot_processor/iam/sns-publish-policy.json) as an **additional** inline policy on role `frostflow-snapshot-processor-role-7l7mxb1j` (do **not** modify existing S3 or CloudWatch Logs policies):
+Attach [`infrastructure/lambda/snapshot_processor/iam/sns-publish-policy.json`](../infrastructure/lambda/snapshot_processor/iam/sns-publish-policy.json) as an **additional** inline policy on role `<LAMBDA_EXECUTION_ROLE_NAME>` (do **not** modify existing S3 or CloudWatch Logs policies):
 ```json
 {
   "Version": "2012-10-17",
@@ -291,10 +293,10 @@ Attach [`infrastructure/lambda/snapshot_processor/iam/sns-publish-policy.json`](
 ```
 ```powershell
 aws iam put-role-policy `
-  --role-name frostflow-snapshot-processor-role-7l7mxb1j `
+  --role-name <LAMBDA_EXECUTION_ROLE_NAME> `
   --policy-name frostflow-snapshot-sns-publish `
   --policy-document file://infrastructure/lambda/snapshot_processor/iam/sns-publish-policy.json `
-  --profile frostflow-dev
+  --profile <YOUR_AWS_PROFILE>
 ```
 
 ### 7. Notification Examples
@@ -344,7 +346,7 @@ This is an automated notification from FrostFlow AI.
 
 ### 9. Troubleshooting
 - **No email received**: check spam/junk folder and verify subscription is `Confirmed` (not `PendingConfirmation`).
-- **`sns_permission_denied` in CloudWatch Logs**: confirm `sns-publish-policy.json` targets the exact topic ARN and is attached to `frostflow-snapshot-processor-role-7l7mxb1j`.
+- **`sns_permission_denied` in CloudWatch Logs**: confirm `sns-publish-policy.json` targets the exact topic ARN and is attached to `<LAMBDA_EXECUTION_ROLE_NAME>`.
 - **`sns_topic_missing` / `sns_topic_invalid`**: confirm `AWS_SNS_TOPIC_ARN` matches `arn:aws:sns:<region>:<12-digit-account>:<topic-name>`.
 - **Duplicate events**: skipped valid `already_processed` events intentionally do **not** send duplicate success emails.
 

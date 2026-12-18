@@ -449,7 +449,8 @@ export function CloudSnapshotsPage() {
                   <span>
                     AWS integration is currently disabled (
                     <code>AWS_INTEGRATION_ENABLED=false</code>). Local operations
-                    and Parts 1–7 continue to run without AWS credentials. Set{" "}
+                    and core local operations continue to run without AWS
+                    credentials. Set{" "}
                     <code>AWS_INTEGRATION_ENABLED=true</code>,{" "}
                     <code>AWS_REGION</code>, and <code>AWS_S3_BUCKET</code> in{" "}
                     <code>backend/.env</code> to enable S3 snapshot uploads.

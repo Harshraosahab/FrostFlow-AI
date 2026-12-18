@@ -1,6 +1,6 @@
 # FrostFlow AI Architecture
 
-This document describes the **Part 3** architecture of **FrostFlow AI**, integrating a persistent MongoDB database with the FastAPI backend and React dashboard, while outlining future AI/ML and AWS modules.
+This document describes the architecture of **FrostFlow AI**, integrating a React operations dashboard, FastAPI backend, persistent MongoDB database, AI/ML analytics modules, geographic intelligence, and optional AWS cloud services.
 
 ---
 
@@ -11,7 +11,7 @@ FrostFlow AI consists of:
 - **Frontend (`frontend/`)**: React + Vite single-page application using React Router, CSS Modules, and a centralized Fetch API client connected to FastAPI endpoints.
 - **Backend (`backend/`)**: Python + FastAPI async REST service using Pydantic v2 schemas, PyMongo's official `AsyncMongoClient`, centralized exception handlers, and Uvicorn.
 - **Database (`MongoDB`)**: Persistent storage in database `frostflow_ai` (configurable via `DATABASE_NAME`) with collections `relief_requests`, `inventory`, and `allocations`.
-- **ML Workspace (`ml/`)**: Reserved for future Pandas, NumPy, and scikit-learn demand forecasting pipelines (Part 5).
+- **ML Workspace (`ml/`)**: Reserved for future offline Pandas, NumPy, and scikit-learn training pipelines and serialized datasets (live request-time forecasting runs inside `backend/app/ml/`).
 - **Infrastructure (`infrastructure/`)**: Reserved for future AWS serverless deployment configuration.
 
 ---
@@ -52,12 +52,14 @@ Inventory records store:
   - `OverviewPage.jsx`: Displays live database metrics, priority breakdown, recent requests, and inventory summary, paired with a clearly labeled sample demand trend preview.
   - `ReliefRequestsPage.jsx`: Full CRUD (`GET`, `POST`, `PATCH`, `DELETE`) against `/api/requests` with server-side search, filters, and pagination.
   - `InventoryPage.jsx`: Full CRUD against `/api/inventory` with search, location/category filtering, pagination, and stock validation.
-  - `ResourceAllocationPage.jsx`: Displays and stores allocation link records via `/api/allocations`, explicitly marked as awaiting Part 6 allocation optimization.
-  - `DemandAnalyticsPage.jsx`: Displays live request category/priority distributions alongside clearly labeled sample trend and regional summaries.
+  - `ResourceAllocationPage.jsx`: Displays deterministic allocation recommendations, commits atomic stock reservations, releases reserved stock, and manages allocation records via `/api/allocations`.
+  - `DemandAnalyticsPage.jsx`: Displays daily historical demand, 7-day forecasts, trend indicators, validation metrics, and read-only inventory comparisons via `/api/analytics`.
+  - `GeographicIntelligencePage.jsx`: Renders the interactive Leaflet relief map, regional demand table, hotspot scores, shortage comparisons, and coordinate verification workflow via `/api/geo`.
+  - `CloudSnapshotsPage.jsx`: Displays AWS cloud integration status, SNS notification configuration status, anonymized S3 snapshot uploads/history, and Lambda processed analytics via `/api/cloud`.
 
 ---
 
-## 4. Data Flow (Part 3)
+## 4. Core Data Flow
 
 ```text
 React SPA (http://localhost:5173)
@@ -78,7 +80,7 @@ MongoDB (frostflow_ai)
 
 ---
 
-## 5. AI Request Classification Architecture (Part 4)
+## 5. AI Request Classification Architecture
 
 - **Classifier Module (`backend/app/ai/classifier.py`)**: Implements `hybrid_rule_lexicon_v1`, a deterministic, explainable hybrid rule and weighted-lexicon NLP engine requiring no external paid API keys.
   - **Category Detection**: Scores weighted phrases across 8 categories (`Food`, `Drinking Water`, `Medical Supplies`, `Blankets`, `Clothing`, `Shelter`, `Hygiene Kits`, `Other`) with context guards (e.g., `"at a shelter in Ludhiana"` is treated as location context rather than a Shelter kit request).
@@ -91,7 +93,7 @@ MongoDB (frostflow_ai)
 
 ---
 
-## 6. Demand Forecasting Engine Architecture (Part 5)
+## 6. Demand Forecasting Engine Architecture
 
 - **Historical Aggregation (`backend/app/ml/aggregator.py`)**:
   - Reads MongoDB `relief_requests` using existing fields (`id`, `category`, `quantity`, `status`, `created_at`).
@@ -110,7 +112,7 @@ MongoDB (frostflow_ai)
 
 ---
 
-## 7. Intelligent Resource Allocation Architecture (Part 6)
+## 7. Intelligent Resource Allocation Architecture
 
 - **Scoring & Matching Engine (`backend/app/services/allocation_engine.py`)**:
   - Read-only, deterministic scoring out of `100` points:
@@ -128,7 +130,7 @@ MongoDB (frostflow_ai)
 
 ---
 
-## 8. Geographic Intelligence & Relief Map Architecture (Part 7)
+## 8. Geographic Intelligence & Relief Map Architecture
 
 - **Geographic Data Model (`backend/app/schemas/relief_request.py`)**:
   - Extends `relief_requests` with optional spatial and provenance fields: `location_text` (preserving exact user input), `normalized_location` (lowercase grouping key indexed in MongoDB), `latitude`, `longitude`, `location_source` (`manual_verified | geocoding_provider | imported_verified | not_geocoded`), `location_precision` (`exact | locality | city | district | unknown`), `location_verified` (indexed boolean), and `geocoded_at`.
@@ -146,7 +148,7 @@ MongoDB (frostflow_ai)
 
 ---
 
-## 9. AWS Integration Foundation & S3 Cloud Snapshots (Parts 8.1–8.2)
+## 9. AWS Cloud Integration, S3 Snapshots, Lambda & SNS
 
 - **Centralized Integration Module (`backend/app/integrations/aws/`)**:
   - `aws_config.py`: Typed `AWSConfig` dataclass reading `AWS_INTEGRATION_ENABLED` (default `false`), `AWS_REGION`, `AWS_PROFILE`, `AWS_S3_BUCKET`, and `AWS_SNS_TOPIC_ARN` via `app.core.config.Settings`. Validates formats without exposing secret values.
@@ -157,11 +159,12 @@ MongoDB (frostflow_ai)
 - **Anonymized Snapshot Service (`backend/app/services/cloud_snapshot_service.py`)**:
   - Aggregates existing demand, forecasting, priority, and geographic intelligence outputs while enforcing recursive privacy validation that blocks PII, request IDs, MongoDB `_id`, descriptions, tokens, and exact coordinates.
   - Preserves explicit live vs. demonstration separation (demo snapshots omit geographic aggregates and live warehouse comparisons).
-- **Cloud API & Frontend**: `GET /api/cloud/status`, `POST /api/cloud/snapshots`, `GET /api/cloud/snapshots`, `GET /api/cloud/snapshots/{snapshot_id}` paired with the `/cloud` **Cloud Snapshots** page (`frontend/src/pages/CloudSnapshotsPage.jsx`).
-- See [aws-integration.md](aws-integration.md) for S3 bucket setup, snapshot schema, Windows AWS CLI setup, and security details.
+- **Lambda Snapshot Processor (`infrastructure/lambda/snapshot_processor/`)**: Standalone Python 3.13 package that validates raw snapshots, computes processed analytics under `snapshots/processed/<snapshot-id>.json`, enforces idempotency, and optionally publishes sanitized SNS success/failure email notifications via `notifier.py`. Live S3 snapshot storage, Lambda processing, and SNS email notification on **successful** processing are verified; failure email notifications have not been verified live.
+- **Cloud API & Frontend**: `GET /api/cloud/status`, `GET /api/cloud/notifications/status`, `POST /api/cloud/snapshots`, `GET /api/cloud/snapshots`, `GET /api/cloud/snapshots/{snapshot_id}`, `GET /api/cloud/snapshots/{snapshot_id}/processed`, and `GET /api/cloud/snapshots/{snapshot_id}/processing-status` paired with the `/cloud` **Cloud Snapshots** page (`frontend/src/pages/CloudSnapshotsPage.jsx`).
+- See [aws-integration.md](aws-integration.md) for S3 bucket setup, snapshot schema, Lambda & SNS configuration, Windows AWS CLI setup, and security details.
 
 ---
 
-## 10. Planned Future Phases (Not Yet Implemented)
+## 10. Planned Capabilities (Not Yet Implemented)
 
-- **AWS Service Integrations & Deployment (Parts 8.3–10)**: Amazon SNS notifications, AWS Lambda, Amazon API Gateway, Amazon DynamoDB / DocumentDB, EventBridge, and Amazon Bedrock. The project is not yet deployed to AWS.
+- **Full-Stack Deployment & Extended Cloud Services**: Amazon API Gateway hosting for FastAPI, managed MongoDB/DocumentDB or DynamoDB storage, EventBridge scheduling, Amazon Bedrock reasoning, and user authentication/RBAC. The FastAPI backend and React SPA are not yet deployed to AWS.

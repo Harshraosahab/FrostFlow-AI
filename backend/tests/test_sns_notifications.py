@@ -1,4 +1,4 @@
-"""Tests for FrostFlow AI Part 8.4 Amazon SNS integration and notification status API."""
+"""Tests for FrostFlow AI Amazon SNS integration and notification status API."""
 
 from typing import Any
 from unittest.mock import MagicMock

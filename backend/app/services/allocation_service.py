@@ -48,7 +48,7 @@ def _to_response(document: dict[str, Any]) -> AllocationResponse:
 async def create_allocation(
     db: AsyncDatabase, payload: AllocationCreate
 ) -> AllocationResponse:
-    """Part 3 basic record storage referencing an existing request and inventory item.
+    """Basic record storage referencing an existing request and inventory item.
 
     Does not deduct or reserve inventory stock automatically.
     """

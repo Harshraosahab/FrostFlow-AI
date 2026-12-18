@@ -2,7 +2,7 @@
 
 Independently deployable AWS Lambda function that processes newly uploaded anonymized raw snapshots from `snapshots/raw/` and writes aggregated analytics JSON to `snapshots/processed/<snapshot-id>.json`.
 
-> **Status:** Local code and unit tests are complete. **Not yet deployed to AWS.** Do not deploy or attach S3 event notifications without explicit approval.
+> **Status:** S3 snapshot storage, Lambda snapshot processing, and SNS email notification on **successful** processing have been verified live in AWS. **Failure email notifications have not been verified live.** Replace placeholders (`<YOUR_PRIVATE_S3_BUCKET>`, `<YOUR_AWS_PROFILE>`, `<ACCOUNT_ID>`, `<TOPIC_NAME>`) before running commands.
 
 ---
 
@@ -21,9 +21,9 @@ Independently deployable AWS Lambda function that processes newly uploaded anony
 ### Environment Variables
 | Name | Example Value | Purpose |
 | :--- | :--- | :--- |
-| `SNAPSHOT_BUCKET` | `frostflow-ai-snapshots-365409` | Expected private S3 bucket name (events from other buckets are rejected) |
+| `SNAPSHOT_BUCKET` | `<YOUR_PRIVATE_S3_BUCKET>` | Expected private S3 bucket name (events from other buckets are rejected) |
 | `LOG_LEVEL` | `INFO` | Logging verbosity |
-| `AWS_SNS_ENABLED` | `false` | Optional toggle for SNS email notifications (Part 8.4) |
+| `AWS_SNS_ENABLED` | `false` | Optional toggle for SNS email notifications |
 | `AWS_SNS_TOPIC_ARN` | *(empty)* | Optional SNS topic ARN when `AWS_SNS_ENABLED=true` |
 
 Do **not** set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, or `AWS_SESSION_TOKEN` in Lambda environment variables. AWS Lambda automatically injects temporary credentials from its execution role. (AWS also sets `AWS_REGION` automatically.)
@@ -35,11 +35,11 @@ Do **not** set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, or `AWS_SESSION_TOK
 Policy templates are included in [`iam/`](./iam/):
 - [`iam/trust-policy.json`](./iam/trust-policy.json) — Allows `lambda.amazonaws.com` to assume the role.
 - [`iam/execution-policy.json`](./iam/execution-policy.json) — Restricts permissions strictly to:
-  - `s3:GetObject` on `arn:aws:s3:::frostflow-ai-snapshots-365409/snapshots/raw/*`
-  - `s3:PutObject` on `arn:aws:s3:::frostflow-ai-snapshots-365409/snapshots/processed/*`
+  - `s3:GetObject` on `arn:aws:s3:::<YOUR_PRIVATE_S3_BUCKET>/snapshots/raw/*`
+  - `s3:PutObject` on `arn:aws:s3:::<YOUR_PRIVATE_S3_BUCKET>/snapshots/processed/*`
   - CloudWatch Logs (`logs:CreateLogGroup`, `logs:CreateLogStream`, `logs:PutLogEvents`) for `/aws/lambda/frostflow-snapshot-processor:*`
 
-> **Note on idempotency:** With the strict minimal policy above (no `s3:GetObject` on `snapshots/processed/*`), Lambda detects `AccessDenied` on the existing-object read check and performs a deterministic idempotent `PutObject` to the single canonical key `snapshots/processed/<snapshot-id>.json` (zero duplicate objects). If you additionally want Lambda to **skip rewriting** when a valid result already exists, explicitly grant `s3:GetObject` on `arn:aws:s3:::frostflow-ai-snapshots-365409/snapshots/processed/*`.
+> **Note on idempotency:** With the strict minimal policy above (no `s3:GetObject` on `snapshots/processed/*`), Lambda detects `AccessDenied` on the existing-object read check and performs a deterministic idempotent `PutObject` to the single canonical key `snapshots/processed/<snapshot-id>.json` (zero duplicate objects). If you additionally want Lambda to **skip rewriting** when a valid result already exists, explicitly grant `s3:GetObject` on `arn:aws:s3:::<YOUR_PRIVATE_S3_BUCKET>/snapshots/processed/*`.
 
 Never attach `AdministratorAccess`, public S3 policies, wildcard bucket access, or `s3:DeleteObject` permissions.
 
@@ -51,7 +51,7 @@ Run only after approving real AWS deployment.
 
 ### Step A: Create the IAM Role & Inline Policy
 ```powershell
-$PROFILE = "frostflow-dev"
+$PROFILE = "<YOUR_AWS_PROFILE>"
 $REGION  = "ap-south-1"
 $ROLE    = "frostflow-snapshot-processor-role"
 
@@ -97,7 +97,7 @@ aws lambda create-function `
   --zip-file fileb://$ZIP `
   --timeout 30 `
   --memory-size 256 `
-  --environment "Variables={SNAPSHOT_BUCKET=frostflow-ai-snapshots-365409,LOG_LEVEL=INFO}" `
+  --environment "Variables={SNAPSHOT_BUCKET=<YOUR_PRIVATE_S3_BUCKET>,LOG_LEVEL=INFO}" `
   --region $REGION `
   --profile $PROFILE
 ```
@@ -109,7 +109,7 @@ aws lambda add-permission `
   --statement-id AllowS3InvokeRawSnapshots `
   --action lambda:InvokeFunction `
   --principal s3.amazonaws.com `
-  --source-arn arn:aws:s3:::frostflow-ai-snapshots-365409 `
+  --source-arn arn:aws:s3:::<YOUR_PRIVATE_S3_BUCKET> `
   --source-account $ACCOUNT_ID `
   --region $REGION `
   --profile $PROFILE
@@ -125,7 +125,7 @@ aws lambda add-permission `
 3. Apply:
 ```powershell
 aws s3api put-bucket-notification-configuration `
-  --bucket frostflow-ai-snapshots-365409 `
+  --bucket <YOUR_PRIVATE_S3_BUCKET> `
   --notification-configuration file://infrastructure/lambda/snapshot_processor/iam/s3-notification.json `
   --region $REGION `
   --profile $PROFILE
@@ -139,8 +139,8 @@ aws s3api put-bucket-notification-configuration `
 2. **Lambda → Create function** → Author from scratch → Name `frostflow-snapshot-processor` → Runtime **Python 3.13** → Use existing role `frostflow-snapshot-processor-role`.
 3. Upload the zip containing `handler.py`, `validator.py`, `processor.py`, `storage.py`.
 4. Set Handler to `handler.lambda_handler`, Timeout to `30s`, Memory to `256 MB`.
-5. **Configuration → Environment variables**: add `SNAPSHOT_BUCKET=frostflow-ai-snapshots-365409` and `LOG_LEVEL=INFO`.
-6. **S3 → `frostflow-ai-snapshots-365409` → Properties → Event notifications → Create**:
+5. **Configuration → Environment variables**: add `SNAPSHOT_BUCKET=<YOUR_PRIVATE_S3_BUCKET>` and `LOG_LEVEL=INFO`.
+6. **S3 → `<YOUR_PRIVATE_S3_BUCKET>` → Properties → Event notifications → Create**:
    - Prefix: `snapshots/raw/`
    - Suffix: `.json`
    - Event types: **All object create events (`s3:ObjectCreated:*`)**
@@ -155,7 +155,7 @@ aws lambda update-function-code `
   --function-name frostflow-snapshot-processor `
   --zip-file fileb://$ZIP `
   --region ap-south-1 `
-  --profile frostflow-dev
+  --profile <YOUR_AWS_PROFILE>
 ```
 
 ---
@@ -180,24 +180,24 @@ aws lambda update-function-code `
 ```powershell
 # Remove S3 event notifications
 aws s3api put-bucket-notification-configuration `
-  --bucket frostflow-ai-snapshots-365409 `
+  --bucket <YOUR_PRIVATE_S3_BUCKET> `
   --notification-configuration '{}' `
   --region ap-south-1 `
-  --profile frostflow-dev
+  --profile <YOUR_AWS_PROFILE>
 
 # Delete Lambda function
 aws lambda delete-function `
   --function-name frostflow-snapshot-processor `
   --region ap-south-1 `
-  --profile frostflow-dev
+  --profile <YOUR_AWS_PROFILE>
 
 # Delete IAM inline policy & role
 aws iam delete-role-policy `
   --role-name frostflow-snapshot-processor-role `
   --policy-name frostflow-snapshot-processor-least-priv `
-  --profile frostflow-dev
+  --profile <YOUR_AWS_PROFILE>
 
 aws iam delete-role `
   --role-name frostflow-snapshot-processor-role `
-  --profile frostflow-dev
+  --profile <YOUR_AWS_PROFILE>
 ```

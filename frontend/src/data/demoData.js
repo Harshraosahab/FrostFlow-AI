@@ -229,7 +229,7 @@ export const INITIAL_ALLOCATION_QUEUE = [
     candidateDepot: "Central Hub - Chandigarh",
     estimatedTransit: "Pending routing integration",
     notes:
-      "Sample queue entry. Automated allocation optimization will run in Part 6.",
+      "Sample queue entry illustrating priority-scored allocation review.",
     isDemo: true,
   },
   {
@@ -245,7 +245,7 @@ export const INITIAL_ALLOCATION_QUEUE = [
     candidateDepot: "North Depot - Jammu",
     estimatedTransit: "Pending routing integration",
     notes:
-      "Sample queue entry. Local depot reserves are tight; multi-depot split planned in Part 6.",
+      "Sample queue entry. Local depot reserves are tight; stock review recommended before committing.",
     isDemo: true,
   },
   {

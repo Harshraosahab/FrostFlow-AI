@@ -67,7 +67,7 @@ class CloudStatusResponse(BaseModel):
     message: str
 
 
-# --- Part 8.2: Anonymized Cloud Snapshot Schemas ---
+# --- Anonymized Cloud Snapshot Schemas ---
 
 
 class CloudSnapshotCreateRequest(BaseModel):
@@ -279,7 +279,7 @@ class CloudSnapshotListResponse(BaseModel):
     truncated: bool = False
 
 
-# --- Part 8.3: Lambda Processed Snapshot Schemas ---
+# --- Lambda Processed Snapshot Schemas ---
 
 
 class ProcessedCategoryDemand(BaseModel):
@@ -412,7 +412,7 @@ class SnapshotProcessingStatusResponse(BaseModel):
     message: str
 
 
-# --- Part 8.4: SNS Notification Status Schema ---
+# --- SNS Notification Status Schema ---
 
 
 class CloudNotificationStatusResponse(BaseModel):

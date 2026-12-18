@@ -89,7 +89,7 @@ def _build_service_statuses(config: AWSConfig) -> CloudServicesStatus:
         configured=False,
         status="not_checked",
         checked=False,
-        message="Lambda deployment status check is not implemented in Part 8.1.",
+        message="Live Lambda deployment status check is not performed by this endpoint.",
     )
 
     return CloudServicesStatus(

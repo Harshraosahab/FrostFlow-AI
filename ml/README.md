@@ -1,13 +1,13 @@
 # Machine Learning Workspace
 
-This directory is reserved for the AI/ML modules introduced in future phases of FrostFlow AI.
+This directory is reserved for offline AI/ML training pipelines, historical datasets, and serialized model artifacts for FrostFlow AI.
 
-## Current Status (Part 1)
+## Current Status
 
-No machine learning models or datasets are implemented in Part 1.
+Live request-time demand aggregation, causal feature engineering, chronological validation, and `RandomForestRegressor` forecasting are currently implemented inside `backend/app/ml/`. No offline datasets or serialized model files are stored in this directory yet.
 
-## Planned Subdirectories (Future Phases)
+## Planned Subdirectories
 
 - `data/`: Cleaned historical winter relief and weather datasets.
-- `training/`: Feature engineering and scikit-learn / Pandas / NumPy training pipelines.
+- `training/`: Feature engineering and scikit-learn / Pandas / NumPy offline training pipelines.
 - `models/`: Serialized demand forecasting and urgency scoring model artifacts.

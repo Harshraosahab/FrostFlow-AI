@@ -250,7 +250,7 @@ export function Topbar({
               <div className={styles.profileMenuHeader}>
                 <div className={styles.profileMenuName}>Operations Console</div>
                 <div className={styles.profileMenuEmail}>
-                  Part 3 · MongoDB Connected UI
+                  MongoDB Connected Console
                 </div>
                 <div className={styles.profileMenuMeta}>
                   API:{" "}

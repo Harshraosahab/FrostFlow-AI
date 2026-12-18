@@ -244,7 +244,7 @@ export function OverviewPage({ backendHealth }) {
       <section className={styles.chartsGrid} aria-label="Demand and priority overview">
         <DemandTrendChart
           title="Demand Overview (Sample Forecast Preview)"
-          subtitle="Sample 7-day baseline trend; ML forecasting will be added in Part 5"
+          subtitle="Sample 7-day preview series; open Demand Analytics for live ML forecasts"
           data={DEMO_DEMAND_TREND_SERIES["7d"]}
         />
         <PriorityBreakdownChart

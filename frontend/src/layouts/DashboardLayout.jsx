@@ -32,7 +32,7 @@ export function DashboardLayout({
 
         <footer className={styles.footer}>
           <span>FrostFlow AI · Winter Relief Operations Console</span>
-          <span>Part 3 · FastAPI &amp; MongoDB</span>
+          <span>FastAPI &amp; MongoDB</span>
         </footer>
       </div>
     </div>

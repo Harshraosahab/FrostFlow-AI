@@ -181,7 +181,7 @@ def _process_single_record(
             sns_topic_arn=sns_topic_arn,
         )
 
-    # Stage 1: Read raw snapshot from S3
+    # Read raw snapshot from S3
     try:
         raw_snapshot = read_json_object(s3_client, bucket_name, object_key)
     except SourceObjectNotFoundError as exc:
@@ -221,7 +221,7 @@ def _process_single_record(
             sns_topic_arn=sns_topic_arn,
         )
 
-    # Stage 2: Validate snapshot schema v1.0
+    # Validate snapshot schema v1.0
     try:
         validation_summary = validate_raw_snapshot(raw_snapshot, expected_snapshot_id=snapshot_id)
     except SnapshotValidationError as exc:
@@ -237,7 +237,7 @@ def _process_single_record(
             sns_topic_arn=sns_topic_arn,
         )
 
-    # Stage 3: Compute analytics
+    # Compute aggregated analytics
     try:
         processed_payload = process_raw_snapshot(
             raw_snapshot,
@@ -257,7 +257,7 @@ def _process_single_record(
             sns_topic_arn=sns_topic_arn,
         )
 
-    # Stage 4: Write processed output to S3
+    # Write processed output to S3
     try:
         write_processed_json(s3_client, bucket_name, processed_key, processed_payload)
     except SnapshotStorageError as exc:
@@ -273,7 +273,7 @@ def _process_single_record(
             sns_topic_arn=sns_topic_arn,
         )
 
-    # Stage 5: Publish SNS success notification (must NEVER fail processing if SNS fails)
+    # Publish SNS success notification (must NEVER fail processing if SNS fails)
     notification = notify_processing_success(
         snapshot_id=snapshot_id,
         processed_at=processed_payload["processed_at"],

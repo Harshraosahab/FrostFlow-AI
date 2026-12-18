@@ -1,4 +1,4 @@
-"""Backend API tests for Part 8.3 Lambda processed snapshot retrieval & status."""
+"""Backend API tests for Lambda processed snapshot retrieval and status."""
 
 from __future__ import annotations
 

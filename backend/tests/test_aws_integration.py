@@ -1,4 +1,4 @@
-"""Tests for the FrostFlow AI Part 8.1 AWS integration foundation."""
+"""Tests for the FrostFlow AI AWS integration foundation."""
 
 from types import SimpleNamespace
 from typing import Any

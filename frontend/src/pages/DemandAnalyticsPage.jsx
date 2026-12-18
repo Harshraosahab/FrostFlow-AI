@@ -510,7 +510,7 @@ export function DemandAnalyticsPage() {
                 </h3>
                 <p className={workspace.sectionSubtitle}>
                   Compares 7-day predicted demand against unreserved MongoDB
-                  inventory. No stock is reserved or allocated in Part 5.
+                  inventory without reserving or allocating stock.
                 </p>
               </div>
             </div>

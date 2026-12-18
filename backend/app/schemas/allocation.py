@@ -13,14 +13,14 @@ from app.schemas.relief_request import ReliefCategory, ReliefPriority, ReliefSta
 class AllocationStatus(str, Enum):
     """Allowed lifecycle statuses for stored allocation records."""
 
-    # Part 6 intelligent allocation lifecycle
+    # Intelligent allocation reservation lifecycle
     RECOMMENDED = "recommended"
     RESERVING = "reserving"
     RESERVED = "reserved"
     FAILED = "failed"
     RELEASING = "releasing"
     RELEASED = "released"
-    # Part 3 basic record statuses preserved for backwards compatibility
+    # Legacy basic record statuses preserved for backwards compatibility
     PENDING = "pending"
     APPROVED = "approved"
     CANCELLED = "cancelled"
@@ -36,7 +36,7 @@ class RecommendationOutcome(str, Enum):
 
 
 class AllocationCreate(BaseModel):
-    """Part 3 basic payload to record an allocation link without stock reservation."""
+    """Basic payload to record an allocation link without stock reservation."""
 
     request_id: str = Field(..., min_length=1, max_length=64)
     inventory_id: str = Field(..., min_length=1, max_length=64)

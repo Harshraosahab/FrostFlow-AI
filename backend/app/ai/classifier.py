@@ -22,7 +22,7 @@ from app.schemas.relief_request import ReliefCategory, ReliefPriority
 CLASSIFICATION_METHOD = "hybrid_rule_lexicon_v1"
 CONFIDENCE_REVIEW_THRESHOLD = 0.75
 
-# Maps fine-grained AI categories to the Part 3 MongoDB ReliefCategory enum.
+# Maps fine-grained AI categories to the MongoDB ReliefCategory enum.
 CATEGORY_TO_DB_MAP: dict[str, ReliefCategory] = {
     "Blankets": ReliefCategory.BLANKETS,
     "Food": ReliefCategory.FOOD,

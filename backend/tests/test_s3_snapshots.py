@@ -1,4 +1,4 @@
-"""Tests for FrostFlow AI Part 8.2 Amazon S3 cloud snapshot storage."""
+"""Tests for FrostFlow AI Amazon S3 cloud snapshot storage."""
 
 import io
 import json
@@ -508,8 +508,8 @@ def test_cloud_api_rejects_arbitrary_params_and_invalid_stored_schema() -> None:
         main_module.get_settings = original
 
 
-# 15. Part 8.1 config behavior stays intact
-def test_part_8_1_status_endpoint_unchanged_with_s3_configured() -> None:
+# 15. Cloud status endpoint behavior stays intact with S3 configured
+def test_cloud_status_endpoint_unchanged_with_s3_configured() -> None:
     settings = _make_settings(
         aws_integration_enabled=True,
         aws_region="ap-south-1",
